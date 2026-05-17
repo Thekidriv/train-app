@@ -514,7 +514,7 @@ function ModalShell({ title, onCancel, children }) {
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
-          <style>{`.modal-input { width:100%; background:#1E1E1E; color:#fff; font-size:14px; border-radius:8px; padding:10px 12px; border:1px solid #272727; outline:none; }
+          <style>{`.modal-input { width:100%; background:#1E1E1E; color:#fff; font-size:16px; border-radius:8px; padding:10px 12px; border:1px solid #272727; outline:none; }
           .modal-input:focus { border-color: #4F86F7; }`}</style>
           {children}
         </div>

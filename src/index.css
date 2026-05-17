@@ -12,8 +12,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-input, textarea {
+input, textarea, select {
   font-family: inherit;
+  /* iOS Safari auto-zooms when a focused input renders below 16px. Forcing
+     16px across every form control eliminates the jump-to-zoom on tap. */
+  font-size: 16px;
 }
 
 ::-webkit-scrollbar { width: 3px; }
