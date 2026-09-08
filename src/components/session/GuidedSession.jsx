@@ -16,7 +16,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft, ChevronLeft, ChevronRight, Check, SkipForward,
   Flag, Loader2, Trash2, Plus, AlertCircle, CheckCircle2, Timer,
-  Sparkles, TrendingUp, X, Pause, Play, BookmarkCheck,
+  Sparkles, TrendingUp, X, Pause, Play, BookmarkCheck, Zap,
 } from 'lucide-react'
 import { exercisesFor, titleFor, phaseFor } from '../../lib/program'
 import {
@@ -82,6 +82,10 @@ export default function GuidedSession() {
   // Pause: { pausedAtMs: number|null, accumPauseMs: number }
   // When pausedAtMs is set, both the workout clock and any active rest timer freeze.
   const [pause, setPause] = useState(loaded.pause || { pausedAtMs: null, accumPauseMs: 0 })
+  // Minimum session — show only the movements a workout flags `minimum`
+  // (the ~20 min version). This filters the *view* over `state` rather than
+  // rebuilding it, so toggling never discards already-logged sets.
+  const [minimumOnly, setMinimumOnly] = useState(loaded.minimumOnly || false)
 
   const [rest, setRest] = useState(null)
   const [finishing, setFinishing] = useState(false)
@@ -100,6 +104,32 @@ export default function GuidedSession() {
   }
   const isPaused = pause.pausedAtMs != null
 
+  const minimumNames = useMemo(
+    () => new Set(exercises.filter(ex => ex.minimum).map(ex => ex.name)),
+    [exercises]
+  )
+  const hasMinimum = minimumNames.size > 0
+
+  // Indices into `state` the pager walks. Falls back to the full list if the
+  // filter would leave nothing — a resumed session whose workout since changed.
+  const visibleIdxs = useMemo(() => {
+    const all = state.map((_, i) => i)
+    if (!minimumOnly) return all
+    const filtered = all.filter(i => minimumNames.has(state[i].exerciseName))
+    return filtered.length ? filtered : all
+  }, [state, minimumOnly, minimumNames])
+
+  const toggleMinimumOnly = () => {
+    const next = !minimumOnly
+    setMinimumOnly(next)
+    setRest(null)
+    // Snap to the first minimum movement if the current one is about to hide.
+    if (next && !minimumNames.has(state[currentIdx]?.exerciseName)) {
+      const first = state.findIndex(ex => minimumNames.has(ex.exerciseName))
+      if (first >= 0) setCurrentIdx(first)
+    }
+  }
+
   // Suggestion per exercise
   const suggestions = useMemo(() => {
     const m = {}
@@ -111,9 +141,9 @@ export default function GuidedSession() {
   useEffect(() => {
     if (!state) return
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ state, currentIdx, startedAt, pause }))
+      localStorage.setItem(storageKey, JSON.stringify({ state, currentIdx, startedAt, pause, minimumOnly }))
     } catch {}
-  }, [state, currentIdx, startedAt, pause, storageKey])
+  }, [state, currentIdx, startedAt, pause, minimumOnly, storageKey])
 
   // ─── Screen Wake Lock ────────────────────────────────────────
   // Keep the phone from auto-locking while a session is active.
@@ -174,12 +204,17 @@ export default function GuidedSession() {
   }
 
   const current = state[currentIdx]
-  const isLast = currentIdx === state.length - 1
+  const posInVisible = Math.max(0, visibleIdxs.indexOf(currentIdx))
+  const isLast = posInVisible === visibleIdxs.length - 1
   const loggedOnCurrent = current.sets.filter(s => s.logged).length
   const allLoggedOnCurrent = loggedOnCurrent === current.sets.length
 
+  // The progress bar tracks what's in view; Finish counts everything logged,
+  // since saving is never scoped to the filter.
+  const visibleState = visibleIdxs.map(i => state[i])
+  const visibleLogged = visibleState.reduce((n, ex) => n + ex.sets.filter(s => s.logged).length, 0)
+  const visiblePlanned = visibleState.reduce((n, ex) => n + ex.sets.length, 0)
   const totalLogged = state.reduce((n, ex) => n + ex.sets.filter(s => s.logged).length, 0)
-  const totalPlanned = state.reduce((n, ex) => n + ex.sets.length, 0)
 
   const updateSet = (setIdx, patch) => {
     setState(s => {
@@ -231,11 +266,11 @@ export default function GuidedSession() {
 
   const goPrev = () => {
     setRest(null)
-    setCurrentIdx(i => Math.max(0, i - 1))
+    setCurrentIdx(visibleIdxs[Math.max(0, posInVisible - 1)] ?? currentIdx)
   }
   const goNext = () => {
     setRest(null)
-    setCurrentIdx(i => Math.min(state.length - 1, i + 1))
+    setCurrentIdx(visibleIdxs[Math.min(visibleIdxs.length - 1, posInVisible + 1)] ?? currentIdx)
   }
 
   const handleFinish = async () => {
@@ -474,15 +509,34 @@ export default function GuidedSession() {
       <div className="h-1 bg-bg-2 flex-shrink-0">
         <div
           className="h-full bg-accent transition-all"
-          style={{ width: `${totalPlanned ? (totalLogged / totalPlanned) * 100 : 0}%` }}
+          style={{ width: `${visiblePlanned ? (visibleLogged / visiblePlanned) * 100 : 0}%` }}
         />
       </div>
+
+      {/* Minimum session toggle */}
+      {hasMinimum && (
+        <div className="flex items-center justify-center px-3 py-1.5 bg-bg-1/60 border-b border-bg-3 flex-shrink-0">
+          <button
+            onClick={toggleMinimumOnly}
+            className={`text-[11px] font-semibold rounded-full px-3 py-1 border flex items-center gap-1.5 ${
+              minimumOnly
+                ? 'bg-warn/15 border-warn/40 text-warn'
+                : 'bg-bg-2 border-bg-3 text-txt-secondary hover:text-white'
+            }`}
+          >
+            <Zap size={12} />
+            {minimumOnly
+              ? `Minimum session · ${visibleIdxs.length} of ${state.length}`
+              : 'Minimum session'}
+          </button>
+        </div>
+      )}
 
       {/* Exercise pager */}
       <div className="flex items-center justify-between px-3 py-2 bg-bg-1/60 border-b border-bg-3 flex-shrink-0">
         <button
           onClick={goPrev}
-          disabled={currentIdx === 0}
+          disabled={posInVisible === 0}
           className="p-1.5 text-txt-secondary disabled:opacity-30 hover:text-white"
           aria-label="Previous exercise"
         >
@@ -493,7 +547,7 @@ export default function GuidedSession() {
             {current.group}
           </div>
           <div className="text-[11px] text-txt-muted">
-            Exercise {currentIdx + 1} of {state.length}
+            Exercise {posInVisible + 1} of {visibleIdxs.length}
           </div>
         </div>
         <button
@@ -1081,6 +1135,7 @@ function loadOrBuild(storageKey, exercises, lastByExercise) {
           currentIdx: parsed.currentIdx || 0,
           startedAt: parsed.startedAt || Date.now(),
           pause: parsed.pause || { pausedAtMs: null, accumPauseMs: 0 },
+          minimumOnly: parsed.minimumOnly || false,
         }
       }
     }
@@ -1090,6 +1145,7 @@ function loadOrBuild(storageKey, exercises, lastByExercise) {
     currentIdx: 0,
     startedAt: Date.now(),
     pause: { pausedAtMs: null, accumPauseMs: 0 },
+    minimumOnly: false,
   }
 }
 

@@ -7,12 +7,12 @@
 import React, { useMemo, useState } from 'react'
 import {
   ChevronRight, ArrowLeft, ClipboardList, Heart, Activity, Zap,
-  Plus, Trash2, X,
+  Plus, Trash2, X, Download,
 } from 'lucide-react'
 import {
   PROGRAM, WORKOUT_TYPES_ORIGINAL, WORKOUT_TYPES_RECOVERY,
   workoutTypesInPhase, exercisesFor, titleFor, phaseFor, MUSCLE_GROUP_LIST,
-  EXERCISE_LIBRARY,
+  EXERCISE_LIBRARY, findExerciseDef, muscleGroupFor,
 } from '../../lib/program'
 import {
   workoutTypeForDate, toISODate, activePhase, getTrialStatus,
@@ -23,6 +23,58 @@ import {
 import { useSheetData } from '../../lib/useSheetData'
 import { suggestNext } from '../../lib/suggest'
 import useAppStore from '../../store/useAppStore'
+
+// ─── Rebuild preset ────────────────────────────────────────────
+// Stores exercise names only — sets/reps/weight come from the canonical
+// catalog at load time so the names stay byte-identical to the Sheet log
+// and progression history carries over.
+//
+// Custom workouts are keyed by workout_type (there is no split container),
+// so the "Rebuild" prefix carries the split identity into the log.
+const REBUILD_PRESET = [
+  {
+    name: 'Rebuild A — Squat',
+    exercises: [
+      'Back Squat', 'Bench Press', 'Chest-Supported DB Row',
+      'Hanging Knee Raise', 'Calf Raise', 'Tibialis Raises', 'Wrist Curls',
+    ],
+  },
+  {
+    name: 'Rebuild B — Deadlift',
+    exercises: [
+      'Romanian Deadlift', 'Push Press', 'Weighted Pull-Ups',
+      'Cable Face Pull', 'Single-Leg Calf Raise', 'Tibialis Raises', 'Dead Hangs',
+    ],
+  },
+  {
+    name: 'Rebuild C — Bench',
+    exercises: [
+      'Bench Press', 'Walking Lunges', 'Pull-Ups AMRAP',
+      'Archer Push-Ups', 'Cable Crunch', 'Tibialis Raises', 'Reverse Curls',
+    ],
+  },
+]
+
+// The first N movements of each day form the "minimum session" — the ~20 min
+// version surfaced by the toggle in GuidedSession.
+const MINIMUM_COUNT = 2
+
+function buildPresetWorkout(day, phase) {
+  return {
+    name: day.name,
+    title: day.name,
+    duration: '~45 min',
+    phase,
+    exercises: day.exercises.map((exName, i) => {
+      const def = findExerciseDef(exName) || {
+        name: exName, sets: 3, reps: 10, weight: 0,
+        group: 'Accessory', category: 'accessory',
+        muscleGroup: muscleGroupFor(exName),
+      }
+      return { ...def, minimum: i < MINIMUM_COUNT }
+    }),
+  }
+}
 
 export default function RoutinesList() {
   const [selected, setSelected] = useState(null)
@@ -47,6 +99,16 @@ export default function RoutinesList() {
     forceTick(n => n + 1)
   }
 
+  const handleLoadPreset = () => {
+    const clashes = REBUILD_PRESET.filter(d => customWorkouts[d.name]).map(d => d.name)
+    if (clashes.length && !confirm(
+      `These routines already exist and would be replaced:\n\n${clashes.join('\n')}\n\n` +
+      `Your Sheet logs are kept either way. Continue?`
+    )) return
+    for (const day of REBUILD_PRESET) addCustomWorkout(buildPresetWorkout(day, phase))
+    forceTick(n => n + 1)
+  }
+
   return (
     <div className="flex-1 overflow-y-auto pb-24">
       <div className="px-4 pt-5 pb-3 flex items-start justify-between gap-2">
@@ -63,12 +125,20 @@ export default function RoutinesList() {
               : 'Your standard 4-day program.'}
           </p>
         </div>
-        <button
-          onClick={() => setAddingWorkout(true)}
-          className="bg-bg-2 hover:bg-bg-3 border border-bg-3 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 flex items-center gap-1"
-        >
-          <Plus size={13} /> New
-        </button>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <button
+            onClick={handleLoadPreset}
+            className="bg-bg-2 hover:bg-bg-3 border border-bg-3 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 flex items-center gap-1"
+          >
+            <Download size={13} /> Preset
+          </button>
+          <button
+            onClick={() => setAddingWorkout(true)}
+            className="bg-bg-2 hover:bg-bg-3 border border-bg-3 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 flex items-center gap-1"
+          >
+            <Plus size={13} /> New
+          </button>
+        </div>
       </div>
 
       <div className="px-4 space-y-2">
@@ -246,6 +316,9 @@ function ExerciseRow({ ex, rows, phase, isCustom, onDelete }) {
       <div className="flex items-baseline justify-between gap-3">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <span className="text-white font-semibold text-sm leading-tight truncate">{ex.name}</span>
+          {ex.minimum && (
+            <span className="bg-warn/15 border border-warn/40 text-warn px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Min</span>
+          )}
           {isCustom && (
             <span className="bg-accent/15 border border-accent/40 text-accent-light px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Custom</span>
           )}

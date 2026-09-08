@@ -369,6 +369,18 @@ export function exercisesFor(workoutType) {
   return []
 }
 
+/** Canonical definition for an exercise name, searched across the builtin
+ *  catalog then the tap-to-add library. Names are the join key for Sheet
+ *  history, so presets reference these rather than redeclaring sets/reps/
+ *  weight and risking a name that no longer matches the log. */
+export function findExerciseDef(exerciseName) {
+  for (const wt of Object.keys(PROGRAM)) {
+    const found = PROGRAM[wt].exercises.find(e => e.name === exerciseName)
+    if (found) return found
+  }
+  return EXERCISE_LIBRARY.find(e => e.name === exerciseName) || null
+}
+
 /** Lookup the display title for a workout_type. */
 export function titleFor(workoutType) {
   if (PROGRAM[workoutType]) return PROGRAM[workoutType].title
