@@ -1,5 +1,5 @@
 import React from 'react'
-import { CalendarDays, LayoutGrid, Clock, Play, BarChart2 } from 'lucide-react'
+import { CalendarDays, LayoutGrid, Clock, Play, BarChart2, Utensils } from 'lucide-react'
 import useAppStore from '../../store/useAppStore'
 
 export default function BottomNav() {
@@ -23,9 +23,8 @@ export default function BottomNav() {
           onClick={() => setView('workout')}
           pulse
         />
-      ) : (
-        <div className="w-16" />
-      )}
+      ) : null}
+      <NavItem icon={<Utensils size={22} />} label="Food" active={view === 'nutrition'} onClick={() => setView('nutrition')} />
       <NavItem icon={<Clock size={22} />} label="History" active={view === 'history'} onClick={() => setView('history')} />
       <NavItem icon={<BarChart2 size={22} />} label="Progress" active={view === 'progress'} onClick={() => setView('progress')} />
     </nav>
@@ -36,7 +35,7 @@ function NavItem({ icon, label, active, onClick, pulse }) {
   return (
     <button
       onClick={onClick}
-      className={`flex flex-col items-center gap-0.5 px-3 py-1 min-w-[52px] relative transition-colors ${
+      className={`flex flex-col items-center gap-0.5 px-2 py-1 min-w-[48px] relative transition-colors ${
         active ? 'text-accent' : 'text-txt-muted'
       }`}
     >

@@ -7,6 +7,7 @@ import RoutinesList from './components/routines/RoutinesList'
 import GuidedSession from './components/session/GuidedSession'
 import HistoryView from './components/history/HistoryView'
 import ProgressView from './components/progress/ProgressView'
+import NutritionHub from './components/nutrition/NutritionHub'
 import useAppStore from './store/useAppStore'
 
 export default function App() {
@@ -22,6 +23,7 @@ export default function App() {
         {view === 'workout' && <GuidedSession />}
         {view === 'history' && <HistoryView />}
         {view === 'progress' && <ProgressView />}
+        {view === 'nutrition' && <NutritionHub />}
       </main>
       <BottomNav />
     </div>

@@ -6,7 +6,7 @@ const useAppStore = create(
   persist(
     (set, get) => ({
       // ─── Navigation ───────────────────────────────────────────────
-      view: 'calendar', // 'calendar' | 'quicklog' | 'splits' | 'workout' | 'history' | 'progress'
+      view: 'calendar', // 'calendar' | 'quicklog' | 'splits' | 'workout' | 'history' | 'progress' | 'nutrition'
       activeSplitId: null,
       activeDayIndex: null,
       activeSessionId: null,
