@@ -8,6 +8,7 @@ import {
   toUpcA,
   barcodeVariants,
   normalizeBarcode,
+  sameBarcode,
 } from './barcode'
 
 describe('gtinCheckDigit', () => {
@@ -173,5 +174,22 @@ describe('normalizeBarcode', () => {
     for (const good of ['036000291452', '4006381333931', '73513537', '04252614']) {
       expect(normalizeBarcode(good).code).toMatch(/^\d+$/)
     }
+  })
+})
+
+describe('sameBarcode', () => {
+  it('matches UPC-A against its EAN-13 and GTIN-14 spellings', () => {
+    expect(sameBarcode('012345678905', '0012345678905')).toBe(true)
+    expect(sameBarcode('0012345678905', '012345678905')).toBe(true)
+    expect(sameBarcode('00012345678905', '012345678905')).toBe(true)
+    expect(sameBarcode('0 12345-678905', '012345678905')).toBe(true)
+  })
+
+  it('does not match different, empty or non-numeric codes', () => {
+    expect(sameBarcode('012345678905', '012345678912')).toBe(false)
+    expect(sameBarcode('', '')).toBe(false)
+    expect(sameBarcode(null, undefined)).toBe(false)
+    expect(sameBarcode('abc', 'abc')).toBe(false)
+    expect(sameBarcode('0000', '0')).toBe(false)
   })
 })

@@ -100,6 +100,16 @@ export function barcodeVariants(code) {
   return out
 }
 
+// True when two codes name the same product, however each was spelled:
+// UPC-A (12 digits), its EAN-13 form (leading 0) and a 0-padded GTIN-14 all
+// match. Empty or non-numeric values never match.
+export function sameBarcode(a, b) {
+  const key = (c) => cleanInput(c).replace(/^0+/, '')
+  const ka = key(a)
+  const kb = key(b)
+  return !!ka && isDigits(ka) && ka === kb
+}
+
 const FORMAT_ALIASES = {
   ean13: 'ean_13',
   ean8: 'ean_8',

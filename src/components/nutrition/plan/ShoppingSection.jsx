@@ -136,7 +136,7 @@ function ExtraForm({ initial, submitLabel, onSubmit, onCancel }) {
           onChange={(e) => setPrice(e.target.value)}
           placeholder="$ (optional)"
           aria-label="Estimated price in dollars"
-          className={`${INPUT} w-28`}
+          className={`${INPUT} !w-28 flex-shrink-0`}
         />
       </div>
       <div className="flex gap-2">

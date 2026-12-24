@@ -101,7 +101,12 @@ export default function RecipeDetail({ recipe, onBack, onEdit, onOpen, notify })
 
   const doDelete = () => {
     const imageId = recipe.imageId
-    const imageShared = imageId && recipes.some((r) => r.id !== recipe.id && r.imageId === imageId)
+    // A recipe made from a saved dish shares that dish's screenshot: keep the
+    // image while any other recipe or inbox item still shows it.
+    const imageShared =
+      imageId &&
+      (recipes.some((r) => r.id !== recipe.id && r.imageId === imageId) ||
+        useNutritionStore.getState().inbox.some((i) => i.imageId === imageId))
     deleteRecipe(recipe.id)
     if (imageId && !imageShared) {
       Promise.resolve()
@@ -255,7 +260,7 @@ export default function RecipeDetail({ recipe, onBack, onEdit, onOpen, notify })
                   const n = parseNum(e.target.value)
                   if (n > 0) setPortions(n)
                 }}
-                className={`${inputCls} w-24 text-center tabular-nums`}
+                className={`${inputCls} !w-24 text-center tabular-nums`}
               />
               <span className="text-sm text-txt-secondary">portions</span>
             </div>

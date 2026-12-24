@@ -11,14 +11,14 @@ import { MEALS, scaleNutrients, servingGrams, normalizeNutrients, NUTRIENT_KEYS 
 import FoodSheet, { FoodField, FoodStepper, FoodPrimaryButton } from '../shared/FoodSheet'
 import { MacroPreview, parseNum, inputNum, fmtAmount, fmtServings, fmtMoney } from '../shared/MacroBits'
 
-export default function EntryEditSheet({ entryId, onClose }) {
+export default function EntryEditSheet({ entryId, onClose, onDeleted }) {
   const entry = useNutritionStore((s) => s.diary.find((e) => e.id === entryId))
   if (!entry) return null
   // Keyed so local form state resets when a different entry is opened.
-  return <EditBody key={entry.id} entry={entry} onClose={onClose} />
+  return <EditBody key={entry.id} entry={entry} onClose={onClose} onDeleted={onDeleted} />
 }
 
-function EditBody({ entry, onClose }) {
+function EditBody({ entry, onClose, onDeleted }) {
   const updateEntryGrams = useNutritionStore((s) => s.updateEntryGrams)
   const updateEntry = useNutritionStore((s) => s.updateEntry)
   const deleteEntry = useNutritionStore((s) => s.deleteEntry)
@@ -83,6 +83,7 @@ function EditBody({ entry, onClose }) {
 
   const remove = () => {
     deleteEntry(entry.id)
+    onDeleted?.(entry)
     onClose()
   }
 

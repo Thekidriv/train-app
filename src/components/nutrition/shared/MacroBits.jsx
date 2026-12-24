@@ -62,9 +62,10 @@ export function MacroBar({ label, value, target, color, unit = 'g' }) {
   const over = t > 0 && n(value) > t
   return (
     <div className="min-w-0">
-      <div className="flex items-baseline justify-between gap-1">
-        <span className="text-[11px] font-semibold text-txt-secondary">{label}</span>
-        <span className="text-[11px] tabular-nums text-txt-muted truncate">
+      {/* Stacked, not side by side: at phone width "102.2 / 130 g" does not fit next to the label. */}
+      <div>
+        <span className="block text-[11px] font-semibold text-txt-secondary">{label}</span>
+        <span className="block text-[11px] tabular-nums text-txt-muted truncate">
           <span className={over ? 'text-white font-semibold' : 'text-white'}>
             {unit === 'g' ? fmtG(value) : fmtKcal(value)}
           </span>

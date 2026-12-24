@@ -6,7 +6,7 @@ export default function BottomNav() {
   const { view, setView, activeSessionId } = useAppStore()
 
   return (
-    <nav className="h-16 bg-bg-1 border-t border-bg-3 flex items-center justify-around px-2 flex-shrink-0 z-20 pb-safe">
+    <nav className="h-16 box-content bg-bg-1 border-t border-bg-3 flex items-center justify-around px-2 flex-shrink-0 z-20 pb-safe">
       <NavItem icon={<CalendarDays size={22} />} label="Home" active={view === 'calendar'} onClick={() => setView('calendar')} />
       <NavItem icon={<LayoutGrid size={22} />} label="Routines" active={view === 'splits'} onClick={() => setView('splits')} />
       {activeSessionId ? (

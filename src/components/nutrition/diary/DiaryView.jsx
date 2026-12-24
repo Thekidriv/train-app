@@ -54,6 +54,7 @@ export default function DiaryView() {
   const quickAdd = useNutritionStore((s) => s.quickAdd)
   const copyEntries = useNutritionStore((s) => s.copyEntries)
   const deleteEntry = useNutritionStore((s) => s.deleteEntry)
+  const restoreEntry = useNutritionStore((s) => s.restoreEntry)
   const logSavedMeal = useNutritionStore((s) => s.logSavedMeal)
   const saveMealFromDiary = useNutritionStore((s) => s.saveMealFromDiary)
   const updatePlanItem = useNutritionStore((s) => s.updatePlanItem)
@@ -371,7 +372,13 @@ export default function DiaryView() {
         />
       ) : null}
 
-      {flow?.type === 'edit' ? <EntryEditSheet entryId={flow.entryId} onClose={close} /> : null}
+      {flow?.type === 'edit' ? (
+        <EntryEditSheet
+          entryId={flow.entryId}
+          onClose={close}
+          onDeleted={(entry) => showToast(`Deleted ${entry.name}`, () => restoreEntry(entry))}
+        />
+      ) : null}
 
       {flow?.type === 'menu' && flowMeal ? (
         <MealMenuSheet

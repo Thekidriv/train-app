@@ -280,7 +280,7 @@ export default function RecipeEditor({ recipe, onClose, onSaved }) {
             inputMode="decimal"
             value={draft.servings}
             onChange={(e) => update({ servings: e.target.value })}
-            className={`${inputCls} w-28 tabular-nums`}
+            className={`${inputCls} !w-28 tabular-nums`}
           />
         </div>
 

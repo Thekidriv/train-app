@@ -11,6 +11,7 @@ import useNutritionStore from '../../../store/useNutritionStore'
 import * as foodApi from '../../../lib/nutrition/foodApi'
 import { scaleNutrients, servingGrams, foodKey } from '../../../lib/nutrition/macros'
 import BarcodeScanner from '../scan/BarcodeScanner'
+import { sameBarcode } from '../scan/barcode'
 import FoodSheet from './FoodSheet'
 import FoodPortionStep from './FoodPortionStep'
 import FoodCreateForm from './FoodCreateForm'
@@ -159,7 +160,10 @@ export default function FoodPicker({ open, onClose, onPick, title = 'Add food', 
 
   const runLookup = async (code) => {
     scanAbort.current?.abort()
-    const local = customRef.current.find((f) => f.barcode && f.barcode === code)
+    // Foods already on this phone first (works offline). The scanner reports
+    // UPC-A as 13 digits while a label typed by hand has 12, so compare loosely.
+    const known = [...customRef.current, ...storedFavorites, ...recentFoods]
+    const local = known.find((f) => sameBarcode(f.barcode, code))
     if (local) {
       setScan(null)
       choose(local)
@@ -169,7 +173,7 @@ export default function FoodPicker({ open, onClose, onPick, title = 'Add food', 
     scanAbort.current = controller
     setScan({ status: 'loading', code })
     try {
-      const food = await foodApi.lookupBarcode(code, { signal: controller.signal })
+      const food = await foodApi.lookupBarcode(code, { signal: controller.signal, usdaApiKey })
       if (controller.signal.aborted) return
       if (food) {
         setScan(null)

@@ -9,6 +9,10 @@
 // Every ingredient carries its own food snapshot (per 100 g, raw / as bought
 // unless the name says otherwise), so recipes work offline and do not depend
 // on the staples list. Salt, pepper and dry spices are not tracked.
+//
+// A food that also exists in staples.js uses the SAME slug as its staples
+// row. Prices, favorites and the shopping list are keyed by food id, so a
+// price entered once (say, for rice) then applies everywhere.
 
 function food(slug, name, servingSize, servingLabel, kcal, protein, carbs, fat, fiber, sugar, sodium, servingUnit = 'g') {
   return {
@@ -27,24 +31,24 @@ function food(slug, name, servingSize, servingLabel, kcal, protein, carbs, fat, 
 //                                   slug, name, serving g, label, kcal, P, C, F, fiber, sugar, sodium(mg)
 const F = {
   // Protein
-  salmon: food('salmon-fillet-raw', 'Salmon fillet, raw', 170, '1 fillet (170 g)', 208, 20.4, 0, 13.4, 0, 0, 59),
-  cod: food('cod-fillet-raw', 'Cod fillet, raw', 170, '1 fillet (170 g)', 82, 17.8, 0, 0.7, 0, 0, 54),
+  salmon: food('salmon-raw', 'Salmon fillet, raw', 170, '1 fillet (170 g)', 208, 20.4, 0, 13.4, 0, 0, 59),
+  cod: food('cod-raw', 'Cod fillet, raw', 170, '1 fillet (170 g)', 82, 17.8, 0, 0.7, 0, 0, 54),
   thighSkin: food('chicken-thigh-skin-on-raw', 'Chicken thigh, skin-on, raw (weight without bone)', 130, '1 thigh (130 g)', 221, 16.5, 0.2, 16.6, 0, 0, 81),
-  thigh: food('chicken-thigh-boneless-skinless-raw', 'Chicken thigh, boneless skinless, raw', 115, '1 thigh (115 g)', 121, 19.7, 0, 4.1, 0, 0, 95),
+  thigh: food('chicken-thigh-raw', 'Chicken thigh, boneless skinless, raw', 115, '1 thigh (115 g)', 121, 19.7, 0, 4.1, 0, 0, 95),
   sirloin: food('beef-sirloin-steak-raw', 'Beef sirloin steak, raw', 200, '1 steak (200 g)', 201, 20.3, 0, 12.7, 0, 0, 52),
   tofu: food('tofu-extra-firm', 'Tofu, extra firm', 100, '1/4 block (100 g)', 94, 10.6, 2.3, 5.3, 1, 0.5, 10),
-  egg: food('egg-whole', 'Egg, whole', 50, '1 large egg (50 g)', 143, 12.6, 0.7, 9.5, 0, 0.4, 142),
+  egg: food('egg-whole-raw', 'Egg, whole', 50, '1 large egg (50 g)', 143, 12.6, 0.7, 9.5, 0, 0.4, 142),
   edamame: food('edamame-shelled-frozen', 'Edamame, shelled, frozen', 80, '1/2 cup (80 g)', 121, 11.9, 8.9, 5.2, 5.2, 2.2, 6),
   chickpeas: food('chickpeas-canned-drained', 'Chickpeas, canned, drained', 240, '1 can, drained (240 g)', 139, 7.1, 22.5, 2.6, 6.4, 4, 212),
-  greekYogurt: food('greek-yogurt-2pct-plain', 'Greek yogurt, 2%, plain', 170, '3/4 cup (170 g)', 73, 9.9, 3.9, 1.9, 0, 3.6, 34),
+  greekYogurt: food('greek-yogurt-2', 'Greek yogurt, 2%, plain', 170, '3/4 cup (170 g)', 73, 9.9, 3.9, 1.9, 0, 3.6, 34),
   milk: food('milk-whole', 'Milk, whole', 240, '1 cup (240 ml)', 61, 3.2, 4.8, 3.3, 0, 5.1, 43, 'ml'),
-  whey: food('whey-protein-powder', 'Whey protein powder', 30, '1 scoop (30 g)', 400, 80, 7.5, 5, 0, 4, 200),
+  whey: food('whey-protein', 'Whey protein powder', 30, '1 scoop (30 g)', 400, 80, 7.5, 5, 0, 4, 200),
 
   // Carbs
-  rice: food('white-rice-long-grain-dry', 'White rice, long grain, dry', 45, '1/4 cup dry (45 g)', 365, 7.1, 80, 0.7, 1.3, 0.1, 5),
-  potato: food('potato-yellow-raw', 'Potatoes, yellow, raw', 150, '1 medium (150 g)', 77, 2, 17.5, 0.1, 2.1, 0.8, 6),
+  rice: food('white-rice-dry', 'White rice, long grain, dry', 45, '1/4 cup dry (45 g)', 365, 7.1, 80, 0.7, 1.3, 0.1, 5),
+  potato: food('potato-raw', 'Potatoes, yellow, raw', 150, '1 medium (150 g)', 77, 2, 17.5, 0.1, 2.1, 0.8, 6),
   sweetPotato: food('sweet-potato-raw', 'Sweet potato, raw', 130, '1 medium (130 g)', 86, 1.6, 20.1, 0.1, 3, 4.2, 55),
-  oats: food('rolled-oats-dry', 'Rolled oats, dry', 40, '1/2 cup (40 g)', 379, 13.2, 67.7, 6.5, 10.1, 1, 6),
+  oats: food('oats-rolled-dry', 'Rolled oats, dry', 40, '1/2 cup (40 g)', 379, 13.2, 67.7, 6.5, 10.1, 1, 6),
   banana: food('banana', 'Banana', 120, '1 medium (120 g)', 89, 1.1, 22.8, 0.3, 2.6, 12.2, 1),
   cornstarch: food('cornstarch', 'Cornstarch', 8, '1 tbsp (8 g)', 381, 0.3, 91.3, 0.1, 0.9, 0, 9),
   honey: food('honey', 'Honey', 21, '1 tbsp (21 g)', 304, 0.3, 82.4, 0, 0.2, 82.1, 4),
@@ -56,7 +60,7 @@ const F = {
   cilantro: food('cilantro-fresh', 'Cilantro, fresh', 8, '1/2 cup leaves (8 g)', 23, 2.1, 3.7, 0.5, 2.8, 0.9, 46),
   dill: food('dill-fresh', 'Dill, fresh', 5, '2 tbsp chopped (5 g)', 43, 3.5, 7, 1.1, 2.1, 0, 61),
   broccoli: food('broccoli-raw', 'Broccoli, raw', 90, '1 cup florets (90 g)', 34, 2.8, 6.6, 0.4, 2.6, 1.7, 33),
-  bellPepper: food('bell-pepper-red-raw', 'Bell pepper, red, raw', 150, '1 pepper (150 g)', 31, 1, 6, 0.3, 2.1, 4.2, 4),
+  bellPepper: food('bell-pepper-raw', 'Bell pepper, red, raw', 150, '1 pepper (150 g)', 31, 1, 6, 0.3, 2.1, 4.2, 4),
   zucchini: food('zucchini-raw', 'Zucchini, raw', 200, '1 medium (200 g)', 17, 1.2, 3.1, 0.3, 1, 2.5, 8),
   cucumber: food('cucumber-raw', 'Cucumber, raw', 100, '1/3 cucumber (100 g)', 15, 0.7, 3.6, 0.1, 0.5, 1.7, 2),
   carrot: food('carrot-raw', 'Carrot, raw', 60, '1 medium (60 g)', 41, 0.9, 9.6, 0.2, 2.8, 4.7, 69),
@@ -66,9 +70,9 @@ const F = {
   oliveOil: food('olive-oil', 'Olive oil', 14, '1 tbsp (14 g)', 884, 0, 0, 100, 0, 0, 2),
   sesameOil: food('toasted-sesame-oil', 'Toasted sesame oil', 5, '1 tsp (5 g)', 884, 0, 0, 100, 0, 0, 0),
   tahini: food('tahini', 'Tahini', 15, '1 tbsp (15 g)', 595, 17, 21.2, 53.8, 9.3, 0.5, 115),
-  peanutButter: food('peanut-butter-smooth', 'Peanut butter, smooth', 32, '2 tbsp (32 g)', 598, 22.2, 22.3, 51.4, 5, 10.5, 426),
+  peanutButter: food('peanut-butter', 'Peanut butter, smooth', 32, '2 tbsp (32 g)', 598, 22.2, 22.3, 51.4, 5, 10.5, 426),
   chia: food('chia-seeds', 'Chia seeds', 12, '1 tbsp (12 g)', 486, 16.5, 42.1, 30.7, 34.4, 0, 16),
-  miso: food('white-miso-paste', 'White miso paste', 17, '1 tbsp (17 g)', 198, 12.8, 25.4, 6, 5.4, 6.2, 3728),
+  miso: food('miso', 'White miso paste', 17, '1 tbsp (17 g)', 198, 12.8, 25.4, 6, 5.4, 6.2, 3728),
   soy: food('soy-sauce', 'Soy sauce', 16, '1 tbsp (16 g)', 53, 8.1, 4.9, 0.6, 0.8, 0.4, 5493),
   riceVinegar: food('rice-vinegar', 'Rice vinegar', 15, '1 tbsp (15 g)', 18, 0, 0, 0, 0, 0, 2),
   redWineVinegar: food('red-wine-vinegar', 'Red wine vinegar', 15, '1 tbsp (15 g)', 19, 0, 0.3, 0, 0, 0, 8),
