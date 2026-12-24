@@ -22,3 +22,6 @@ input, textarea {
 
 .drag-handle { cursor: grab; touch-action: none; }
 .drag-handle:active { cursor: grabbing; }
+
+/* Keep content clear of the iPhone home indicator. */
+.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
