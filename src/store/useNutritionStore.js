@@ -28,7 +28,7 @@ const RECENT_LIMIT = 40
 
 /** Keys that make up the user's data (used by export, import and sync). */
 export const DATA_KEYS = [
-  'targets', 'diary', 'customFoods', 'recentFoods', 'favorites', 'recipes',
+  'targets', 'diary', 'customFoods', 'recentFoods', 'favorites', 'favoriteFoods', 'recipes',
   'savedMeals', 'weights', 'water', 'prices', 'plan', 'shoppingChecked',
   'shoppingExtras', 'groceryTrips', 'inbox', 'prefs',
 ]
@@ -170,6 +170,10 @@ const useNutritionStore = create(
 
       deleteEntry: (entryId) => set((s) => ({ diary: s.diary.filter((e) => e.id !== entryId) })),
 
+      /** Put back an entry that was just deleted (used for Undo). */
+      restoreEntry: (entry) =>
+        set((s) => (entry && !s.diary.some((e) => e.id === entry.id) ? { diary: [...s.diary, entry] } : {})),
+
       /** Copy every entry of one meal (or the whole day) to another date. */
       copyEntries: ({ fromDate, toDate, meal = null }) =>
         set((s) => {
@@ -187,6 +191,7 @@ const useNutritionStore = create(
       customFoods: [],
       recentFoods: [],
       favorites: [], // array of foodKey strings
+      favoriteFoods: [], // the food objects behind `favorites`, so they never drop off
 
       saveCustomFood: (food) => {
         const f = cleanFood({ ...food, source: food.source || 'custom' })
@@ -215,10 +220,11 @@ const useNutritionStore = create(
       toggleFavorite: (food) =>
         set((s) => {
           const key = foodKey(food)
+          const on = s.favorites.includes(key)
+          const others = (s.favoriteFoods || []).filter((f) => foodKey(f) !== key)
           return {
-            favorites: s.favorites.includes(key)
-              ? s.favorites.filter((k) => k !== key)
-              : [...s.favorites, key],
+            favorites: on ? s.favorites.filter((k) => k !== key) : [...s.favorites, key],
+            favoriteFoods: on ? others : [cleanFood(food), ...others],
           }
         }),
 

@@ -3,6 +3,7 @@ import { BookOpen, ChefHat, CalendarRange, Bookmark, Activity } from 'lucide-rea
 import useNutritionStore from '../../store/useNutritionStore'
 import { STARTER_RECIPES } from '../../lib/nutrition/starterRecipes'
 import { consumeSharedPayload } from '../../lib/nutrition/shareTarget'
+import { startAutoSync } from '../../lib/nutrition/sync'
 import DiaryView from './diary/DiaryView'
 import RecipesView from './recipes/RecipesView'
 import PlanView from './plan/PlanView'
@@ -27,6 +28,11 @@ export default function NutritionHub() {
   useEffect(() => {
     seedRecipes(STARTER_RECIPES)
   }, [seedRecipes])
+
+  // Background sync, only when the user has switched it on. Never throws.
+  useEffect(() => {
+    startAutoSync()
+  }, [])
 
   // Something was shared into the app (e.g. an Instagram reel): save it.
   useEffect(() => {
