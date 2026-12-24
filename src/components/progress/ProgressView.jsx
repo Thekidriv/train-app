@@ -14,13 +14,16 @@ import {
   ArrowUp, ArrowDown, Minus,
 } from 'lucide-react'
 import {
-  LineChart, Line, AreaChart, Area, BarChart, Bar,
+  AreaChart, Area, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
   Cell,
 } from 'recharts'
-import { useSheetData } from '../../lib/useSheetData'
-import { toISODate, isConfigured } from '../../lib/settings'
-import { muscleGroupFor, MUSCLE_GROUP_LIST } from '../../lib/program'
+import { useSheetData, rowsByExercise } from '../../lib/useSheetData'
+import { isConfigured } from '../../lib/settings'
+import { muscleGroupFor, MUSCLE_GROUPS as MUSCLE_GROUP_LIST, GROUP_COLOR, exerciseInfo } from '../../lib/exercises'
+import { isoToMs, relativeDay, shortDay as isoToShort } from '../../lib/dates'
+import useAppStore from '../../store/useAppStore'
+import { ExerciseThumb, ExerciseHero } from '../exercise/ExercisePhoto'
 import MuscleMap from './MuscleMap'
 
 const COMPOUND_LIFTS = [
@@ -36,7 +39,7 @@ export default function ProgressView() {
   const [selectedExercise, setSelectedExercise] = useState(null)
   const [query, setQuery] = useState('')
 
-  const byExercise = useMemo(() => buildByExercise(rows), [rows])
+  const byExercise = rowsByExercise(rows)
   const summarized = useMemo(() => {
     const list = Object.keys(byExercise).map(name => ({
       name,
@@ -103,7 +106,7 @@ export default function ProgressView() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto pb-24">
+      <div className="flex-1 overflow-y-auto pb-6">
         {tab === 'strengths' && (
           <StrengthsTab
             summarized={summarized}
@@ -198,8 +201,11 @@ function StrengthsTab({ summarized, byExercise, rows, onSelectGroup }) {
             {compounds.map(c => (
               <div key={c.name} className="bg-bg-1 border border-bg-3 rounded-xl px-3 py-2.5">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-white font-semibold text-sm">{c.name}</span>
-                  <div className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-2 text-white font-semibold text-sm min-w-0">
+                    <ExerciseThumb name={c.name} size={28} className="!rounded-md" />
+                    <span className="truncate">{c.name}</span>
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
                     {c.gain > 0 ? (
                       <span className="flex items-center gap-0.5 text-success text-[11px] font-bold">
                         <ArrowUp size={11} /> +{fmt(c.gain)}kg
@@ -242,11 +248,8 @@ function StrengthsTab({ summarized, byExercise, rows, onSelectGroup }) {
         <div className="space-y-1.5">
           {topPRs.map((e, i) => (
             <div key={e.name} className="flex items-center gap-3 bg-bg-1 border border-bg-3 rounded-xl px-3 py-2.5">
-              <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-[11px] font-bold ${
-                i === 0 ? 'bg-warn/20 text-warn' : 'bg-bg-2 text-txt-secondary'
-              }`}>
-                #{i + 1}
-              </div>
+              <span className={`w-4 text-center text-xs font-bold tabular-nums ${i === 0 ? 'text-warn' : 'text-txt-muted'}`}>{i + 1}</span>
+              <ExerciseThumb name={e.name} size={40} />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-white text-sm truncate">{e.name}</p>
                 <p className="text-[11px] text-txt-muted">{e.muscleGroup} · {e.sessionCount} session{e.sessionCount !== 1 ? 's' : ''}</p>
@@ -321,11 +324,16 @@ function ExercisesTabRouter({ mode, setMode, selectedGroup, setSelectedGroup, se
             onClick={() => { setSelectedGroup(g); setMode('list') }}
             className="w-full flex items-center gap-3 bg-bg-1 border border-bg-3 rounded-xl px-4 py-3 text-left hover:border-accent/40"
           >
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${groupColor(g)}`}>
-              <Layers size={16} />
+            <div className="flex -space-x-3 flex-shrink-0">
+              {summarized.filter(e => e.muscleGroup === g).slice(0, 2).map(e => (
+                <ExerciseThumb key={e.name} name={e.name} size={40} className="ring-2 ring-bg-1" />
+              ))}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-semibold text-white text-[14px]">{g}</p>
+              <p className="font-semibold text-white text-[14px] flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full" style={{ background: GROUP_COLOR[g] || GROUP_COLOR.Other }} />
+                {g}
+              </p>
               <p className="text-[11px] text-txt-muted mt-0.5 truncate">{top}</p>
             </div>
             <span className="text-[11px] text-txt-muted">{count}</span>
@@ -355,11 +363,7 @@ function ImprovementTab({ summarized, byExercise, rows }) {
           )}
           {movers.map(m => (
             <div key={m.name} className="flex items-center gap-3 bg-bg-1 border border-bg-3 rounded-xl px-3 py-2.5">
-              <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                m.delta > 0 ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger'
-              }`}>
-                {m.delta > 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
-              </div>
+              <ExerciseThumb name={m.name} size={40} />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-white text-sm truncate">{m.name}</p>
                 <p className="text-[11px] text-txt-muted">
@@ -439,17 +443,18 @@ function ExerciseListView({ title, exercises, query, onQuery, onBack, onSelect }
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-24 space-y-1.5">
+      <div className="flex-1 overflow-y-auto px-4 pb-6 space-y-1.5">
         {filtered.map(e => (
           <button
             key={e.name}
             onClick={() => onSelect(e.name)}
-            className="w-full flex items-center justify-between bg-bg-1 border border-bg-3 rounded-xl px-4 py-3 text-left hover:border-accent/40"
+            className="w-full flex items-center gap-3 bg-bg-1 border border-bg-3 rounded-xl p-2 text-left hover:border-accent/40"
           >
+            <ExerciseThumb name={e.name} size={48} />
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-white text-[14px] truncate">{e.name}</p>
               <p className="text-[11px] text-txt-muted mt-0.5">
-                {e.sessionCount} session{e.sessionCount !== 1 ? 's' : ''} · last {fmtDate(e.lastDateMs)}
+                {e.sessionCount} session{e.sessionCount !== 1 ? 's' : ''} · last {relativeDay(e.lastIso)}
               </p>
             </div>
             <div className="text-right ml-3">
@@ -473,6 +478,7 @@ function ExerciseListView({ title, exercises, query, onQuery, onBack, onSelect }
 // ─── Detail (charts) ───────────────────────────────────────────
 
 function ExerciseDetail({ name, sessions, onBack }) {
+  const openExercise = useAppStore(s => s.openExercise)
   const isoList = Object.keys(sessions).sort()
   const points = isoList.map(iso => {
     const sets = sessions[iso]
@@ -514,7 +520,14 @@ function ExerciseDetail({ name, sessions, onBack }) {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24">
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-6">
+        <button onClick={() => openExercise(name)} className="block w-full text-left rounded-2xl overflow-hidden border border-bg-3">
+          <ExerciseHero name={name} aspect="2 / 1">
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pt-8 pb-2 text-xs font-semibold text-white">
+              {exerciseInfo(name).muscleGroup} · How to do it
+            </div>
+          </ExerciseHero>
+        </button>
         {/* Quick stats row */}
         <div className="grid grid-cols-3 gap-2">
           <StatCard label="Sessions" value={points.length} />
@@ -629,17 +642,6 @@ function EmptyState({ icon, title, subtitle, action }) {
 
 // ─── Data ──────────────────────────────────────────────────────
 
-function buildByExercise(rows) {
-  const out = {}
-  for (const r of rows) {
-    if (!r.exercise || !r.date) continue
-    const iso = toISODate(new Date(r.date))
-    ;(out[r.exercise] ||= {})
-    ;(out[r.exercise][iso] ||= []).push(r)
-  }
-  return out
-}
-
 function summarize(sessionsObj) {
   const isoList = Object.keys(sessionsObj).sort()
   const sessionCount = isoList.length
@@ -654,11 +656,11 @@ function summarize(sessionsObj) {
   const lastIso = isoList[isoList.length - 1]
   const lastWeights = sessionsObj[lastIso].map(r => Number(r.weight_kg)).filter(n => !Number.isNaN(n))
   const lastMax = lastWeights.length ? Math.max(...lastWeights) : null
-  const [y, m, d] = lastIso.split('-').map(Number)
   return {
     pr: pr || null,
     lastMax,
-    lastDateMs: new Date(y, m - 1, d).getTime(),
+    lastIso,
+    lastDateMs: isoToMs(lastIso),
     sessionCount,
   }
 }
@@ -674,12 +676,8 @@ function topWeightFromSets(sets) {
 
 function computeMonthStats(rows) {
   const cutoff = Date.now() - 30 * 86_400_000
-  const inWindow = rows.filter(r => {
-    if (!r.date) return false
-    const t = new Date(r.date).getTime()
-    return !Number.isNaN(t) && t >= cutoff
-  })
-  const sessions = new Set(inWindow.map(r => toISODate(new Date(r.date)))).size
+  const inWindow = rows.filter(r => isoToMs(r.date) >= cutoff)
+  const sessions = new Set(inWindow.map(r => r.date)).size
   const sets = inWindow.length
   const volume = inWindow.reduce((sum, r) => sum + (Number(r.weight_kg) || 0) * (Number(r.reps) || 0), 0)
   let topPR = null
@@ -695,10 +693,7 @@ function computeTopMovers(byExercise, summarized) {
   const out = []
   for (const ex of summarized) {
     const data = byExercise[ex.name] || {}
-    const isos = Object.keys(data).filter(iso => {
-      const [y, m, d] = iso.split('-').map(Number)
-      return new Date(y, m - 1, d).getTime() >= cutoff
-    }).sort()
+    const isos = Object.keys(data).filter(iso => isoToMs(iso) >= cutoff).sort()
     if (isos.length < 2) continue
     const fromW = topWeightFromSets(data[isos[0]])
     const toW = topWeightFromSets(data[isos[isos.length - 1]])
@@ -721,9 +716,7 @@ function computeMonthlyVolumeByGroup(rows) {
   const cutoff = Date.now() - 30 * 86_400_000
   const out = {}
   for (const r of rows) {
-    if (!r.date) continue
-    const t = new Date(r.date).getTime()
-    if (Number.isNaN(t) || t < cutoff) continue
+    if (isoToMs(r.date) < cutoff) continue
     const w = Number(r.weight_kg) || 0
     const reps = Number(r.reps) || 0
     if (!w || !reps) continue
@@ -733,22 +726,6 @@ function computeMonthlyVolumeByGroup(rows) {
   return Object.entries(out)
     .map(([group, volume]) => ({ group, volume: Math.round(volume) }))
     .sort((a, b) => b.volume - a.volume)
-}
-
-function fmtDate(ms) {
-  if (!ms) return '—'
-  const d = new Date(ms)
-  const today = new Date(); today.setHours(0,0,0,0)
-  const diff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86_400_000)
-  if (diff === 0) return 'today'
-  if (diff === 1) return 'yesterday'
-  if (diff < 7) return `${diff}d ago`
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
-
-function isoToShort(iso) {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
 function fmt(v) {
@@ -770,27 +747,6 @@ function slug(s) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 }
 
-function groupColor(g) {
-  switch (g) {
-    case 'Chest':         return 'bg-accent/15 text-accent-light'
-    case 'Back':          return 'bg-success/15 text-success'
-    case 'Shoulders':     return 'bg-warn/15 text-warn'
-    case 'Biceps':        return 'bg-accent/15 text-accent-light'
-    case 'Triceps':       return 'bg-success/15 text-success'
-    case 'Forearms':      return 'bg-warn/15 text-warn'
-    case 'Legs':          return 'bg-success/15 text-success'
-    case 'Calves/Shins':  return 'bg-success/15 text-success'
-    case 'Core':          return 'bg-accent/15 text-accent-light'
-    case 'Conditioning':  return 'bg-warn/15 text-warn'
-    default:              return 'bg-bg-2 text-txt-secondary'
-  }
-}
-
 function hexForGroup(g) {
-  switch (g) {
-    case 'Chest': case 'Biceps': case 'Core':                     return '#4F86F7'
-    case 'Back': case 'Triceps': case 'Legs': case 'Calves/Shins': return '#34C759'
-    case 'Shoulders': case 'Forearms': case 'Conditioning':        return '#FF9F0A'
-    default:                                                        return '#5A5A5A'
-  }
+  return GROUP_COLOR[g] || GROUP_COLOR.Other
 }

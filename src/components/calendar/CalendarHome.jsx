@@ -6,6 +6,8 @@ import { getPausedSessions } from '../../lib/sessionState'
 import useAppStore from '../../store/useAppStore'
 import SettingsModal from '../settings/SettingsModal'
 import DayAssignSheet from './DayAssignSheet'
+import { exercisesFor, titleFor } from '../../lib/program'
+import { ExerciseThumb } from '../exercise/ExercisePhoto'
 import LastSessionBanner from './LastSessionBanner'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -61,6 +63,17 @@ export default function CalendarHome() {
 
   return (
     <div className="flex-1 overflow-y-auto pb-6">
+      {/* Selected day — what to do and the button to do it, before anything else */}
+      <div className="px-4 pt-3">
+        <SelectedDayCard
+          selectedISO={selectedISO}
+          workoutType={selectedWorkout}
+          loggedRows={byDate[selectedISO] || []}
+          // A paused session only counts if it is for the workout this day now holds.
+          pausedSession={pausedSessions[selectedISO]?.workoutType === selectedWorkout ? pausedSessions[selectedISO] : null}
+        />
+      </div>
+
       {/* Month header */}
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <button
@@ -164,18 +177,11 @@ export default function CalendarHome() {
         })}
       </div>
 
-      {/* Today / Selected preview */}
-      <div className="px-4 pt-5">
+      <div className="px-4 pt-4">
         <LastSessionBanner
           workoutType={selectedWorkout}
           lastSession={lastSession}
           selectedISO={selectedISO}
-        />
-        <SelectedDayCard
-          selectedISO={selectedISO}
-          workoutType={selectedWorkout}
-          loggedRows={byDate[selectedISO] || []}
-          pausedSession={pausedSessions[selectedISO] || null}
         />
       </div>
 
@@ -224,6 +230,7 @@ function DayCell({ date, inMonth, workoutType, hasData, isPaused, isToday, isSel
 function SelectedDayCard({ selectedISO, workoutType, loggedRows, pausedSession }) {
   const openQuickLog = useAppStore(s => s.openQuickLog)
   const startGuidedSession = useAppStore(s => s.startGuidedSession)
+  const openExercise = useAppStore(s => s.openExercise)
   const date = isoToDate(selectedISO)
   const isToday = selectedISO === toISODate(new Date())
   const isFuture = date.getTime() > new Date().setHours(23,59,59,999)
@@ -236,9 +243,13 @@ function SelectedDayCard({ selectedISO, workoutType, loggedRows, pausedSession }
   const uniqueExercises = [...new Set(loggedRows.map(r => r.exercise))]
   const setCount = loggedRows.length
   const hasLog = setCount > 0
+  const planned = exercisesFor(workoutType)
+  // What to picture for this day: what was done, else what's planned.
+  const shown = hasLog ? uniqueExercises : planned.map(e => e.name)
+  const done = new Set(uniqueExercises)
 
   return (
-    <div className="bg-bg-1 border border-bg-3 rounded-2xl p-4 mt-3">
+    <div className="bg-bg-1 border border-bg-3 rounded-2xl p-4">
       <div className="flex items-center justify-between">
         <div>
           <div className="text-[11px] uppercase tracking-widest text-txt-muted">
@@ -246,10 +257,21 @@ function SelectedDayCard({ selectedISO, workoutType, loggedRows, pausedSession }
           </div>
           <div className="text-white font-bold text-base">{label}</div>
         </div>
-        <div className={`text-xs font-semibold px-2.5 py-1 rounded-full ${pillForType(workoutType)}`}>
-          {workoutType}
+        <div className={`text-xs font-semibold px-2.5 py-1 rounded-full flex-shrink-0 ${pillForType(workoutType)}`}>
+          {shortType(workoutType) || workoutType}
         </div>
       </div>
+      {!isRest && <div className="text-sm text-txt-secondary mt-1">{titleFor(workoutType)}</div>}
+
+      {shown.length > 0 && (
+        <div className="flex gap-1.5 mt-3 overflow-x-auto [scrollbar-width:none] -mx-4 px-4">
+          {shown.map(name => (
+            <button key={name} onClick={() => openExercise(name)} aria-label={name} className="relative flex-shrink-0">
+              <ExerciseThumb name={name} size={56} className={hasLog || !done.size ? '' : 'opacity-50'} />
+            </button>
+          ))}
+        </div>
+      )}
 
       {(isRest && !hasLog && !pausedSession) ? (
         <p className="text-txt-secondary text-sm mt-3">Rest day. Recover.</p>
@@ -269,40 +291,30 @@ function SelectedDayCard({ selectedISO, workoutType, loggedRows, pausedSession }
             </div>
           )}
           {hasLog && !pausedSession && (
-            <div className="mt-3 space-y-1">
-              <div className="text-xs text-txt-muted">
-                {setCount} sets logged · {uniqueExercises.length} exercises
-              </div>
-              <div className="text-[11px] text-txt-secondary truncate">
-                {uniqueExercises.slice(0, 4).join(' · ')}
-                {uniqueExercises.length > 4 && ` +${uniqueExercises.length - 4}`}
-              </div>
+            <div className="mt-2.5 text-xs text-success font-semibold">
+              {setCount} sets logged · {uniqueExercises.length} exercise{uniqueExercises.length !== 1 ? 's' : ''}
             </div>
           )}
-          {!hasLog && !pausedSession && (
-            <p className="text-txt-muted text-sm mt-3">No sets logged yet.</p>
+          {!hasLog && !pausedSession && planned.length > 0 && (
+            <p className="text-txt-muted text-xs mt-2.5">{planned.length} exercises planned</p>
           )}
 
           <div className="flex gap-2 mt-4">
             <button
               onClick={() => openQuickLog(selectedISO)}
-              className="flex-1 bg-bg-2 hover:bg-bg-3 text-white text-sm font-semibold rounded-lg py-2.5 border border-bg-3"
+              className="flex-1 bg-bg-2 hover:bg-bg-3 text-white text-sm font-semibold rounded-xl py-3 border border-bg-3"
             >
-              {hasLog ? 'Edit Quick Log' : 'Quick Log'}
+              {hasLog ? 'Edit log' : 'Quick log'}
             </button>
             <button
               onClick={() => startGuidedSession(selectedISO)}
-              className={`flex-1 text-white text-sm font-semibold rounded-lg py-2.5 flex items-center justify-center gap-1.5 ${
+              className={`flex-[1.4] text-white text-sm font-bold rounded-xl py-3 flex items-center justify-center gap-1.5 ${
                 pausedSession
                   ? 'bg-warn hover:opacity-90 shadow-lg shadow-warn/30'
                   : 'bg-accent hover:bg-accent-dark'
               }`}
             >
-              {pausedSession ? (
-                <><Play size={14} /> Resume Session</>
-              ) : (
-                <>Start Session</>
-              )}
+              <Play size={14} /> {pausedSession ? 'Resume' : hasLog ? 'Continue' : 'Start workout'}
             </button>
           </div>
         </>

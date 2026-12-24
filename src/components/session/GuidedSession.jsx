@@ -1,117 +1,100 @@
 // src/components/session/GuidedSession.jsx
-// Guided Workout: one exercise at a time, big Log-Set button, auto rest
-// timer (Main=3min, Superset=75s) with a red ring under 10s, plus a
-// running total-workout clock in the top bar. State is persisted to
-// localStorage so closing the app doesn't lose progress.
+// Guided workout, built so that recording a set is one tap.
 //
-// While a session is active we:
-//   1. Acquire a Screen Wake Lock so the phone won't auto-lock (iOS 16.4+).
-//   2. Play a short beep when the rest timer ends (even if the screen is
-//      elsewhere, as long as the app is still in the foreground — iOS
-//      throttles audio in background, which is an OS limitation).
+// The screen shows one exercise and, within it, one set to do: weight and
+// reps pre-filled from last time, big +/- steppers to nudge them, and a
+// full-width Log button. Logging saves the set at once (locally, then to the
+// sheet in the background — see lib/outbox), starts the rest timer in a bar
+// that doesn't cover anything, and moves to whatever comes next: the next
+// set, the other half of a superset, or the next exercise.
 //
-// On Finish, all logged sets are committed in a single upsert call.
+// Because every set is saved as it's logged, leaving mid-workout loses
+// nothing; the session is kept in localStorage and resumed from the calendar.
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft, ChevronLeft, ChevronRight, Check, SkipForward,
-  Flag, Loader2, Trash2, Plus, AlertCircle, CheckCircle2, Timer,
-  Sparkles, TrendingUp, X, Pause, Play, BookmarkCheck, Zap,
+  ArrowLeft, Check, Flag, Plus, Minus, Timer, Sparkles, TrendingUp,
+  X, Play, Zap, Info, ChevronRight, Undo2, Trash2,
 } from 'lucide-react'
 import { exercisesFor, titleFor, phaseFor } from '../../lib/program'
 import {
-  workoutTypeForDate, toISODate,
-  isSuggestionDismissed, dismissSuggestion, undismissSuggestion,
-  getTrialStatus, setTrialStatus,
-  recordOverrideOutcome, shouldPromptRecalibrate, setRecalibratedWeight,
+  workoutTypeForDate, getTrialStatus,
+  isSuggestionDismissed, dismissSuggestion,
 } from '../../lib/settings'
-import { saveSessionBatch } from '../../lib/sheets'
-import { useSheetData } from '../../lib/useSheetData'
+import { useSheetData, historyFor, saveRows, deleteRows } from '../../lib/useSheetData'
+import { flush } from '../../lib/outbox'
 import { suggestNext } from '../../lib/suggest'
+import { exerciseInfo, formatTarget, formatSet, isTimed } from '../../lib/exercises'
+import { isoToDate, todayISO } from '../../lib/dates'
+import { useWakeLock } from '../../lib/useWakeLock'
+import { primeAudio, restOverChime, vibrate } from '../../lib/feedback'
 import useAppStore from '../../store/useAppStore'
+import { ExerciseHero, ExerciseThumb } from '../exercise/ExercisePhoto'
+import { FollowUps, followUpsFor } from './prompts'
 import PostSessionSummary from './PostSessionSummary'
 
-const REST_MAIN = 180     // 3 min for main lifts
-const REST_SUPERSET = 75  // 75s within supersets
+const REST_MAIN = 180      // straight sets
+const REST_SUPERSET = 75   // between rounds of a superset
+const RPE_CHOICES = [6, 7, 8, 9, 10]
 
 export default function GuidedSession() {
-  const sessionISO = useAppStore(s => s.sessionISO) || toISODate(new Date())
+  const sessionISO = useAppStore(s => s.sessionISO) || todayISO()
   const endGuidedSession = useAppStore(s => s.endGuidedSession)
-  const { rows, refresh } = useSheetData()
+  const openExercise = useAppStore(s => s.openExercise)
+  const { rows } = useSheetData()
 
   const date = useMemo(() => isoToDate(sessionISO), [sessionISO])
   const workoutType = workoutTypeForDate(date)
   const phase = phaseFor(workoutType) || 'original'
   const allExercises = exercisesFor(workoutType)
-  const exercises = useMemo(() => {
-    return allExercises.filter(ex => {
-      const t = getTrialStatus(phase, ex.name)
-      return !t || t.status !== 'removed'
-    })
-  }, [allExercises, phase])
-
-  // Last-session prefill per exercise
-  const lastByExercise = useMemo(() => {
-    const candidates = rows.filter(r =>
-      String(r.workout_type) === workoutType &&
-      r.date && toISODate(new Date(r.date)) !== sessionISO
-    )
-    if (!candidates.length) return {}
-    const byDate = {}
-    for (const r of candidates) {
-      const iso = toISODate(new Date(r.date))
-      ;(byDate[iso] ||= []).push(r)
-    }
-    const mostRecent = Object.keys(byDate).sort().pop()
-    const batch = byDate[mostRecent] || []
-    const map = {}
-    for (const r of batch) (map[r.exercise] ||= []).push(r)
-    for (const k of Object.keys(map)) {
-      map[k].sort((a, b) => (Number(a.set_num) || 0) - (Number(b.set_num) || 0))
-    }
-    return map
-  }, [rows, workoutType, sessionISO])
+  const exercises = useMemo(
+    () => allExercises.filter(ex => getTrialStatus(phase, ex.name)?.status !== 'removed'),
+    [allExercises, phase]
+  )
 
   const storageKey = `trainapp:session:${sessionISO}:${workoutType}`
-
-  // Initial load — returns { state, currentIdx, startedAt, pause }
-  const [loaded] = useState(() => loadOrBuild(storageKey, exercises, lastByExercise))
+  const [loaded] = useState(() => loadOrBuild(storageKey, exercises, rows, sessionISO, workoutType))
   const [state, setState] = useState(loaded.state)
   const [currentIdx, setCurrentIdx] = useState(loaded.currentIdx)
   const [startedAt] = useState(loaded.startedAt)
-  // Pause: { pausedAtMs: number|null, accumPauseMs: number }
-  // When pausedAtMs is set, both the workout clock and any active rest timer freeze.
-  const [pause, setPause] = useState(loaded.pause || { pausedAtMs: null, accumPauseMs: 0 })
-  // Minimum session — show only the movements a workout flags `minimum`
-  // (the ~20 min version). This filters the *view* over `state` rather than
-  // rebuilding it, so toggling never discards already-logged sets.
-  const [minimumOnly, setMinimumOnly] = useState(loaded.minimumOnly || false)
+  // { pausedAtMs, accumPauseMs } — while pausedAtMs is set the clock is frozen.
+  const [pause, setPause] = useState(loaded.pause)
+  // Minimum session: a filter over which exercises are shown. It never
+  // touches `state`, so switching it can't discard logged sets.
+  const [minimumOnly, setMinimumOnly] = useState(loaded.minimumOnly)
+  const [rest, setRest] = useState(null)             // { endsAt, total }
+  const [followUps, setFollowUps] = useState(null)   // queue of prompts after Finish
+  const [summary, setSummary] = useState(null)       // { loggedRows, durationSec }
+  const [, rerender] = useState(0)
 
-  const [rest, setRest] = useState(null)
-  const [finishing, setFinishing] = useState(false)
-  const [result, setResult] = useState(null)
-  const [trialPrompt, setTrialPrompt] = useState(null)
-  const [recalPrompt, setRecalPrompt] = useState(null)
-  const [summary, setSummary] = useState(null)   // { rows, durationSec }
-  const [, forceTick] = useState(0)
-
-  const togglePause = () => {
-    setPause(p => {
-      if (p.pausedAtMs == null) return { ...p, pausedAtMs: Date.now() }
-      // Resume — accumulate the paused span
-      return { pausedAtMs: null, accumPauseMs: p.accumPauseMs + (Date.now() - p.pausedAtMs) }
-    })
-  }
   const isPaused = pause.pausedAtMs != null
+  const togglePause = () => setPause(p => p.pausedAtMs == null
+    ? { ...p, pausedAtMs: Date.now() }
+    : { pausedAtMs: null, accumPauseMs: p.accumPauseMs + (Date.now() - p.pausedAtMs) })
+
+  // Persist after every change so a closed tab resumes exactly here.
+  useEffect(() => {
+    if (summary) return
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ state, currentIdx, startedAt, pause, minimumOnly }))
+    } catch {}
+  }, [state, currentIdx, startedAt, pause, minimumOnly, storageKey, summary])
+
+  useWakeLock(exercises.length > 0)
+
+  const suggestions = useMemo(() => {
+    const m = {}
+    for (const ex of exercises) m[ex.name] = suggestNext(ex, rows)
+    return m
+  }, [exercises, rows])
 
   const minimumNames = useMemo(
     () => new Set(exercises.filter(ex => ex.minimum).map(ex => ex.name)),
     [exercises]
   )
-  const hasMinimum = minimumNames.size > 0
 
-  // Indices into `state` the pager walks. Falls back to the full list if the
-  // filter would leave nothing — a resumed session whose workout since changed.
+  // Indices into `state` that are on show. Falls back to everything if the
+  // filter would leave nothing (a resumed session whose workout has changed).
   const visibleIdxs = useMemo(() => {
     const all = state.map((_, i) => i)
     if (!minimumOnly) return all
@@ -119,728 +102,555 @@ export default function GuidedSession() {
     return filtered.length ? filtered : all
   }, [state, minimumOnly, minimumNames])
 
-  const toggleMinimumOnly = () => {
-    const next = !minimumOnly
-    setMinimumOnly(next)
-    setRest(null)
-    // Snap to the first minimum movement if the current one is about to hide.
-    if (next && !minimumNames.has(state[currentIdx]?.exerciseName)) {
-      const first = state.findIndex(ex => minimumNames.has(ex.exerciseName))
-      if (first >= 0) setCurrentIdx(first)
-    }
-  }
-
-  // Suggestion per exercise
-  const suggestions = useMemo(() => {
-    const m = {}
-    for (const ex of exercises) m[ex.name] = suggestNext(ex, rows)
-    return m
-  }, [exercises, rows])
-
-  // Persist (including pause state so closing/reopening preserves it)
-  useEffect(() => {
-    if (!state) return
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ state, currentIdx, startedAt, pause, minimumOnly }))
-    } catch {}
-  }, [state, currentIdx, startedAt, pause, minimumOnly, storageKey])
-
-  // ─── Screen Wake Lock ────────────────────────────────────────
-  // Keep the phone from auto-locking while a session is active.
-  useWakeLock(exercises.length > 0)
-
-  // ─── Auto-commit on tab hide ─────────────────────────────────
-  // iOS Safari can evict PWA localStorage under memory pressure. If a
-  // user backgrounds the app mid-session (phone call, app switch),
-  // flush all logged-but-uncommitted sets to the sheet so the work
-  // survives a tab kill. Idempotent — saveSessionBatch upserts on
-  // (date, workout_type, exercise, set_num), so re-firing on every
-  // visibility change can't produce duplicates.
-  useEffect(() => {
-    const commitOnHide = () => {
-      if (document.visibilityState !== 'hidden') return
-      const flat = []
-      for (const ex of state) {
-        ex.sets.forEach((st, i) => {
-          if (!st.logged) return
-          flat.push({
-            date: sessionISO,
-            workout_type: workoutType,
-            exercise: ex.exerciseName,
-            set_num: i + 1,
-            weight_kg: toNum(st.weight_kg),
-            reps: toNum(st.reps),
-            rpe: toNum(st.rpe),
-            notes: st.notes || '',
-          })
-        })
-      }
-      if (!flat.length) return
-      // Fire-and-forget — we're about to be backgrounded, can't await reliably.
-      // Silent failure is acceptable: localStorage still has the data and the
-      // user will see the dirty state on return.
-      saveSessionBatch(flat).catch(() => {})
-    }
-    document.addEventListener('visibilitychange', commitOnHide)
-    return () => document.removeEventListener('visibilitychange', commitOnHide)
-  }, [state, sessionISO, workoutType])
-
-  if (!exercises.length) {
+  if (!exercises.length || !state.length) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
         <p className="text-txt-secondary text-sm">
-          {workoutType === 'Rest'
-            ? 'Rest day. Nothing to train.'
-            : `No exercises configured for "${workoutType}".`}
+          {workoutType === 'Rest' ? 'Rest day. Nothing to train.' : `No exercises set up for "${workoutType}".`}
         </p>
-        <button
-          onClick={endGuidedSession}
-          className="mt-4 text-accent text-sm font-semibold"
-        >
+        <button onClick={endGuidedSession} className="mt-4 text-accent text-sm font-semibold">
           Back to calendar
         </button>
       </div>
     )
   }
 
-  const current = state[currentIdx]
-  const posInVisible = Math.max(0, visibleIdxs.indexOf(currentIdx))
-  const isLast = posInVisible === visibleIdxs.length - 1
-  const loggedOnCurrent = current.sets.filter(s => s.logged).length
-  const allLoggedOnCurrent = loggedOnCurrent === current.sets.length
+  const current = state[Math.min(currentIdx, state.length - 1)]
+  const info = exerciseInfo(current.exerciseName)
+  const def = exercises.find(e => e.name === current.exerciseName) || info
+  const timed = isTimed(def)
+  const activeSet = current.sets.findIndex(s => !s.logged)
+  const active = activeSet >= 0 ? current.sets[activeSet] : null
+  const unloggedIn = (i) => state[i].sets.some(s => !s.logged)
 
-  // The progress bar tracks what's in view; Finish counts everything logged,
-  // since saving is never scoped to the filter.
   const visibleState = visibleIdxs.map(i => state[i])
   const visibleLogged = visibleState.reduce((n, ex) => n + ex.sets.filter(s => s.logged).length, 0)
   const visiblePlanned = visibleState.reduce((n, ex) => n + ex.sets.length, 0)
   const totalLogged = state.reduce((n, ex) => n + ex.sets.filter(s => s.logged).length, 0)
+  const allDone = visibleIdxs.every(i => !unloggedIn(i))
 
-  const updateSet = (setIdx, patch) => {
-    setState(s => {
-      const next = [...s]
-      const ex = { ...next[currentIdx] }
-      ex.sets = ex.sets.map((st, i) => i === setIdx ? { ...st, ...patch } : st)
-      next[currentIdx] = ex
-      return next
-    })
+  const rowFor = (ex, setIdx, st) => ({
+    date: sessionISO,
+    workout_type: workoutType,
+    exercise: ex.exerciseName,
+    set_num: setIdx + 1,
+    weight_kg: toNum(st.weight_kg),
+    reps: toNum(st.reps),
+    rpe: toNum(st.rpe),
+    notes: st.notes || '',
+  })
+
+  const patchExercise = (idx, fn) => setState(s => s.map((ex, i) => (i === idx ? fn(ex) : ex)))
+
+  // Editing the weight of the set you're on carries to the sets still to
+  // come — you rarely change the bar for one set only.
+  const editActive = (field, value) => {
+    patchExercise(currentIdx, ex => ({
+      ...ex,
+      sets: ex.sets.map((st, i) => {
+        if (i === activeSet) return { ...st, [field]: value }
+        if (field === 'weight_kg' && i > activeSet && !st.logged) return { ...st, weight_kg: value }
+        return st
+      }),
+    }))
   }
 
-  const logSet = (setIdx) => {
+  // Where to go once the current exercise's set is logged.
+  const destinationAfterLog = (remainingHere) => {
+    const pos = visibleIdxs.indexOf(currentIdx)
+    const inSuperset = /superset/i.test(current.group)
+    if (inSuperset) {
+      const members = visibleIdxs.filter(i => state[i].group === current.group)
+      const at = members.indexOf(currentIdx)
+      for (let step = 1; step < members.length; step++) {
+        const candidate = members[(at + step) % members.length]
+        if (unloggedIn(candidate)) {
+          // Rest once per round, i.e. when the rotation wraps back to the top.
+          return { idx: candidate, rest: (at + step) >= members.length ? REST_SUPERSET : 0 }
+        }
+      }
+    }
+    if (remainingHere) return { idx: currentIdx, rest: inSuperset ? REST_SUPERSET : REST_MAIN }
+    const ahead = [...visibleIdxs.slice(pos + 1), ...visibleIdxs.slice(0, pos)].find(unloggedIn)
+    return { idx: ahead ?? currentIdx, rest: ahead == null ? 0 : (inSuperset ? REST_SUPERSET : REST_MAIN) }
+  }
+
+  const logActive = () => {
+    if (!active || (isBlank(active.weight_kg) && isBlank(active.reps))) return
+    primeAudio()
+    vibrate(15)
+    const logged = { ...active, logged: true, timestamp: Date.now() }
+    patchExercise(currentIdx, ex => ({ ...ex, sets: ex.sets.map((st, i) => (i === activeSet ? logged : st)) }))
+    saveRows([rowFor(current, activeSet, logged)])
+
+    const remainingHere = current.sets.some((s, i) => i !== activeSet && !s.logged)
+    const next = destinationAfterLog(remainingHere)
+    setRest(next.rest ? { endsAt: Date.now() + next.rest * 1000, total: next.rest } : null)
+    if (next.idx !== currentIdx) setCurrentIdx(next.idx)
+  }
+
+  const unlogSet = (setIdx) => {
     const st = current.sets[setIdx]
-    if (!st.weight_kg && !st.reps) return
-    updateSet(setIdx, { logged: true, timestamp: Date.now() })
-    const dur = restDurationFor(current.group)
-    setRest({ duration: dur, startedAt: Date.now() })
+    patchExercise(currentIdx, ex => ({
+      ...ex, sets: ex.sets.map((s, i) => (i === setIdx ? { ...s, logged: false } : s)),
+    }))
+    deleteRows([rowFor(current, setIdx, st)])
+    setRest(null)
   }
 
-  const unlogSet = (setIdx) => updateSet(setIdx, { logged: false })
-
-  const addSet = () => {
-    setState(s => {
-      const next = [...s]
-      const ex = { ...next[currentIdx] }
-      const last = ex.sets[ex.sets.length - 1]
-      ex.sets = [...ex.sets, {
+  const addSet = () => patchExercise(currentIdx, ex => {
+    const last = ex.sets[ex.sets.length - 1]
+    return {
+      ...ex,
+      sets: [...ex.sets, {
         weight_kg: last?.weight_kg ?? String(ex.target.weight || ''),
         reps: last?.reps ?? String(ex.target.reps || ''),
-        rpe: '',
-        notes: '',
-        logged: false,
-      }]
-      next[currentIdx] = ex
-      return next
-    })
-  }
-
-  const removeSet = (setIdx) => {
-    if (current.sets.length <= 1) return
-    setState(s => {
-      const next = [...s]
-      const ex = { ...next[currentIdx] }
-      ex.sets = ex.sets.filter((_, i) => i !== setIdx)
-      next[currentIdx] = ex
-      return next
-    })
-  }
-
-  const goPrev = () => {
-    setRest(null)
-    setCurrentIdx(visibleIdxs[Math.max(0, posInVisible - 1)] ?? currentIdx)
-  }
-  const goNext = () => {
-    setRest(null)
-    setCurrentIdx(visibleIdxs[Math.min(visibleIdxs.length - 1, posInVisible + 1)] ?? currentIdx)
-  }
-
-  const handleFinish = async () => {
-    setFinishing(true)
-    setResult(null)
-    const flat = []
-    const trialsLogged = []
-    const overrideRecords = []
-
-    for (const ex of state) {
-      const exDef = exercises.find(e => e.name === ex.exerciseName)
-      const trial = getTrialStatus(phase, ex.exerciseName)
-      const isPendingTrial = exDef?.trial && (!trial || trial.status === 'pending')
-
-      const loggedSets = ex.sets.filter(s => s.logged)
-      if (loggedSets.length && isPendingTrial) {
-        trialsLogged.push(ex.exerciseName)
-      }
-      if (loggedSets.length && suggestions[ex.exerciseName] && !suggestions[ex.exerciseName].coldStart) {
-        const top = loggedSets.reduce((acc, st) => {
-          const w = Number(st.weight_kg) || 0
-          return w > (acc.w || 0) ? { w, r: Number(st.reps) || 0 } : acc
-        }, { w: 0, r: 0 })
-        overrideRecords.push({
-          name: ex.exerciseName,
-          suggestion: suggestions[ex.exerciseName],
-          weight: top.w,
-          reps: top.r,
-        })
-      }
-
-      ex.sets.forEach((st, i) => {
-        if (!st.logged) return
-        flat.push({
-          date: sessionISO,
-          workout_type: workoutType,
-          exercise: ex.exerciseName,
-          set_num: i + 1,
-          weight_kg: toNum(st.weight_kg),
-          reps: toNum(st.reps),
-          rpe: toNum(st.rpe),
-          notes: st.notes || '',
-        })
-      })
+        rpe: '', notes: '', logged: false,
+      }],
     }
-    if (!flat.length) {
-      setResult({ ok: false, error: 'No sets logged yet — tap "Log" on at least one set first.' })
-      setFinishing(false)
-      return
-    }
-    try {
-      const r = await saveSessionBatch(flat)
-      setResult({ ...r, total: flat.length })
-
-      // If any sets failed in the legacy fallback path, stay on the session
-      // screen so the user sees the failure list and can retry. Don't clear
-      // local storage and don't advance to summary/trial/recal prompts — the
-      // session isn't actually finished yet.
-      const partialFailure = !r.ok || (r.failed && r.failed > 0)
-      if (partialFailure) {
-        return
-      }
-
-      try { localStorage.removeItem(storageKey) } catch {}
-      refresh()
-
-      for (const o of overrideRecords) {
-        recordOverrideOutcome(o.name, o.suggestion, o.weight, o.reps)
-      }
-
-      // Trial pain prompt first; then recalibrate; then summary
-      if (trialsLogged.length) {
-        setTrialPrompt({ exerciseName: trialsLogged[0], queue: trialsLogged.slice(1), pendingFinishRows: flat })
-        return
-      }
-      const recalCandidate = overrideRecords.find(o => shouldPromptRecalibrate(o.name))
-      if (recalCandidate) {
-        setRecalPrompt({
-          exerciseName: recalCandidate.name,
-          suggestion: recalCandidate.suggestion,
-          actualWeight: recalCandidate.weight,
-          pendingFinishRows: flat,
-        })
-        return
-      }
-      // Show post-session summary
-      setSummary({
-        loggedRows: flat,
-        durationSec: Math.floor(elapsedMs(startedAt, Date.now(), pause) / 1000),
-      })
-    } catch (e) {
-      setResult({ ok: false, error: e.message })
-    } finally {
-      setFinishing(false)
-    }
-  }
-
-  // Retry only the rows that failed in the previous handleFinish attempt.
-  // Stays on the session screen; advancing to summary/trial/recal still
-  // requires every row to land cleanly.
-  const handleRetryFailed = async () => {
-    if (!result?.failures?.length || finishing) return
-    setFinishing(true)
-    try {
-      const rows = result.failures.map(f => f.row)
-      const r = await saveSessionBatch(rows)
-      const succeeded = (result.succeeded || 0) + (r.succeeded || 0)
-      setResult({ ...r, total: result.total, succeeded })
-      if (r.ok && (!r.failed || r.failed === 0)) {
-        try { localStorage.removeItem(storageKey) } catch {}
-        refresh()
-      }
-    } catch (e) {
-      setResult({ ok: false, error: e.message })
-    } finally {
-      setFinishing(false)
-    }
-  }
-
-  const handleTrialDone = () => {
-    const remaining = trialPrompt?.queue || []
-    const flat = trialPrompt?.pendingFinishRows
-    if (remaining.length) {
-      setTrialPrompt({ exerciseName: remaining[0], queue: remaining.slice(1), pendingFinishRows: flat })
-      return
-    }
-    setTrialPrompt(null)
-    // Continue to recalibrate / summary
-    setSummary({
-      loggedRows: flat || [],
-      durationSec: Math.floor(elapsedMs(startedAt, Date.now(), pause) / 1000),
-    })
-  }
-
-  const handleRecalDone = () => {
-    const flat = recalPrompt?.pendingFinishRows
-    setRecalPrompt(null)
-    setSummary({
-      loggedRows: flat || [],
-      durationSec: Math.floor(elapsedMs(startedAt, Date.now(), pause) / 1000),
-    })
-  }
-
-  const handleSummaryDone = () => {
-    setSummary(null)
-    endGuidedSession()
-  }
-
-  // Save & Continue Later — commits logged sets to the sheet for
-  // durability, freezes the workout clock, leaves localStorage intact so
-  // the session is resumable from the calendar.
-  const [pausing, setPausing] = useState(false)
-  const handleSaveAndContinue = async () => {
-    setPausing(true)
-    setResult(null)
-
-    // Engage the timer pause if not already paused, so the clock freezes
-    // while the user is away.
-    const newPause = pause.pausedAtMs == null
-      ? { pausedAtMs: Date.now(), accumPauseMs: pause.accumPauseMs }
-      : pause
-    setPause(newPause)
-    try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({ state, currentIdx, startedAt, pause: newPause })
-      )
-    } catch {}
-
-    // Commit any logged sets to the sheet so they survive iOS evicting
-    // localStorage while the user is away.
-    const flat = []
-    for (const ex of state) {
-      ex.sets.forEach((st, i) => {
-        if (!st.logged) return
-        flat.push({
-          date: sessionISO,
-          workout_type: workoutType,
-          exercise: ex.exerciseName,
-          set_num: i + 1,
-          weight_kg: toNum(st.weight_kg),
-          reps: toNum(st.reps),
-          rpe: toNum(st.rpe),
-          notes: st.notes || '',
-        })
-      })
-    }
-
-    if (flat.length) {
-      try {
-        await saveSessionBatch(flat)
-        refresh()
-      } catch (e) {
-        setResult({ ok: false, error: 'Couldn\'t commit to sheet: ' + e.message + ' — your progress is safe locally though.' })
-        setPausing(false)
-        return
-      }
-    }
-
-    setPausing(false)
-    endGuidedSession()
-  }
-
-  const fmt = date.toLocaleDateString(undefined, {
-    weekday: 'short', month: 'short', day: 'numeric',
   })
+
+  // Sets are numbered by position, so only the last one can go without
+  // renumbering sets that are already saved.
+  const lastSet = current.sets[current.sets.length - 1]
+  const canDropLast = current.sets.length > 1 && !lastSet.logged
+  const dropLastSet = () => patchExercise(currentIdx, ex => ({ ...ex, sets: ex.sets.slice(0, -1) }))
+
+  const goTo = (idx) => { setCurrentIdx(idx) }
+
+  const toggleMinimumOnly = () => {
+    const next = !minimumOnly
+    setMinimumOnly(next)
+    if (next && !minimumNames.has(current.exerciseName)) {
+      const first = state.findIndex(ex => minimumNames.has(ex.exerciseName))
+      if (first >= 0) setCurrentIdx(first)
+    }
+  }
+
+  // Leaving keeps everything: sets are already saved, the clock just stops.
+  const leave = () => {
+    if (totalLogged > 0 && !isPaused) {
+      const frozen = { ...pause, pausedAtMs: Date.now() }
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ state, currentIdx, startedAt, pause: frozen, minimumOnly }))
+      } catch {}
+    } else if (totalLogged === 0) {
+      try { localStorage.removeItem(storageKey) } catch {}
+    }
+    flush()
+    endGuidedSession()
+  }
+
+  const finish = () => {
+    const loggedRows = []
+    for (const ex of state) {
+      ex.sets.forEach((st, i) => { if (st.logged) loggedRows.push(rowFor(ex, i, st)) })
+    }
+    if (!loggedRows.length) return
+    // Already queued set by set; queueing again is a no-op that also covers
+    // a session restored from storage on another day's build.
+    saveRows(loggedRows)
+    flush()
+    try { localStorage.removeItem(storageKey) } catch {}
+    setRest(null)
+    setSummary({
+      loggedRows,
+      durationSec: Math.floor(elapsedMs(startedAt, Date.now(), pause) / 1000),
+    })
+    setFollowUps(followUpsFor({ loggedRows, exercises, suggestions, phase }))
+  }
+
+  const suggestion = suggestions[current.exerciseName]
+  const showSuggestion = suggestion && !suggestion.coldStart && !isSuggestionDismissed(current.exerciseName)
+  const lastTime = historyFor(rows, current.exerciseName).filter(s => s.iso !== sessionISO).pop()
+  const trial = getTrialStatus(phase, current.exerciseName)
+  const nextIdx = allDone ? null : destinationAfterLog(false).idx
+  const weightStep = def.category === 'main' || def.category === 'weighted-bw' ? 2.5 : 1
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {/* Top bar */}
-      <div className="flex items-center gap-2 px-4 py-2 bg-bg-1 border-b border-bg-3 flex-shrink-0">
-        <button
-          onClick={endGuidedSession}
-          className="p-1 -ml-1 text-txt-secondary hover:text-white"
-          aria-label="Exit session"
-        >
+      <div className="flex items-center gap-2 px-3 py-2 bg-bg-1 border-b border-bg-3 flex-shrink-0">
+        <button onClick={leave} className="p-2 -ml-1 text-txt-secondary hover:text-white" aria-label="Leave session">
           <ArrowLeft size={20} />
         </button>
         <div className="flex-1 min-w-0">
-          <div className="text-[10px] text-txt-muted uppercase tracking-wider">{fmt}</div>
           <div className="text-white font-bold text-sm truncate">{titleFor(workoutType)}</div>
+          <div className="text-[11px] text-txt-muted tabular-nums">
+            {visibleLogged} of {visiblePlanned} sets
+          </div>
         </div>
         <button
           onClick={togglePause}
-          className={`p-1.5 rounded-full transition-colors ${
-            isPaused ? 'bg-warn/20 text-warn' : 'text-txt-secondary hover:text-white'
+          className={`flex items-center gap-1.5 border rounded-full pl-2 pr-2.5 py-1.5 ${
+            isPaused ? 'bg-warn/10 border-warn/30 text-warn' : 'bg-bg-2 border-bg-3 text-white'
           }`}
-          aria-label={isPaused ? 'Resume' : 'Pause'}
+          aria-label={isPaused ? 'Resume clock' : 'Pause clock'}
         >
-          {isPaused ? <Play size={16} /> : <Pause size={16} />}
+          {isPaused ? <Play size={12} /> : <Timer size={12} className="text-accent-light" />}
+          <WorkoutClock startedAt={startedAt} pause={pause} />
         </button>
-        <WorkoutClock startedAt={startedAt} pause={pause} />
+        <button
+          onClick={finish}
+          disabled={totalLogged === 0}
+          className="flex items-center gap-1 bg-success/15 text-success disabled:opacity-30 font-semibold text-xs rounded-full px-3 py-2"
+        >
+          <Flag size={12} /> Finish
+        </button>
       </div>
 
-      {/* Progress bar */}
       <div className="h-1 bg-bg-2 flex-shrink-0">
         <div
-          className="h-full bg-accent transition-all"
+          className="h-full bg-accent transition-all duration-300"
           style={{ width: `${visiblePlanned ? (visibleLogged / visiblePlanned) * 100 : 0}%` }}
         />
       </div>
 
-      {/* Minimum session toggle */}
-      {hasMinimum && (
-        <div className="flex items-center justify-center px-3 py-1.5 bg-bg-1/60 border-b border-bg-3 flex-shrink-0">
-          <button
-            onClick={toggleMinimumOnly}
-            className={`text-[11px] font-semibold rounded-full px-3 py-1 border flex items-center gap-1.5 ${
-              minimumOnly
-                ? 'bg-warn/15 border-warn/40 text-warn'
-                : 'bg-bg-2 border-bg-3 text-txt-secondary hover:text-white'
-            }`}
-          >
-            <Zap size={12} />
-            {minimumOnly
-              ? `Minimum session · ${visibleIdxs.length} of ${state.length}`
-              : 'Minimum session'}
-          </button>
-        </div>
-      )}
-
-      {/* Exercise pager */}
-      <div className="flex items-center justify-between px-3 py-2 bg-bg-1/60 border-b border-bg-3 flex-shrink-0">
-        <button
-          onClick={goPrev}
-          disabled={posInVisible === 0}
-          className="p-1.5 text-txt-secondary disabled:opacity-30 hover:text-white"
-          aria-label="Previous exercise"
-        >
-          <ChevronLeft size={18} />
-        </button>
-        <div className="text-center">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-accent-light">
-            {current.group}
-          </div>
-          <div className="text-[11px] text-txt-muted">
-            Exercise {posInVisible + 1} of {visibleIdxs.length}
-          </div>
-        </div>
-        <button
-          onClick={goNext}
-          disabled={isLast}
-          className="p-1.5 text-txt-secondary disabled:opacity-30 hover:text-white"
-          aria-label="Next exercise"
-        >
-          <ChevronRight size={18} />
-        </button>
-      </div>
+      {/* Exercise strip */}
+      <ExerciseStrip
+        state={state}
+        visibleIdxs={visibleIdxs}
+        currentIdx={currentIdx}
+        onSelect={goTo}
+        minimum={minimumNames.size > 0 ? { on: minimumOnly, toggle: toggleMinimumOnly } : null}
+      />
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        <div className="bg-bg-1 border border-bg-3 rounded-2xl p-4">
-          <div className="flex items-center gap-1.5 mb-1">
-            {(() => {
-              const exDef = exercises.find(e => e.name === current.exerciseName)
-              const trial = getTrialStatus(phase, current.exerciseName)
-              if (exDef?.trial && (!trial || trial.status === 'pending')) {
-                return <span className="bg-warn/15 border border-warn/40 text-warn px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Trial</span>
-              }
-              if (trial?.status === 'cleared') {
-                return <span className="bg-success/15 border border-success/40 text-success px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Cleared</span>
-              }
-              return null
-            })()}
-          </div>
-          <h2 className="text-white font-bold text-lg leading-tight">{current.exerciseName}</h2>
-          <div className="text-[12px] text-txt-secondary mt-1 tabular-nums">
-            Target: {current.target.sets}×{current.target.reps || '—'}
-            {current.target.weight ? ` @ ${current.target.weight}kg` : ''}
-          </div>
-          {lastByExercise[current.exerciseName]?.length > 0 && (
-            <div className="text-[11px] text-txt-muted mt-0.5">
-              Last: {lastByExercise[current.exerciseName]
-                .slice(0, 4)
-                .map(r => `${fmtNum(r.weight_kg)}×${fmtNum(r.reps)}`)
-                .join(' · ')}
+      <div className="flex-1 overflow-y-auto">
+        <ExerciseHero name={current.exerciseName} aspect="2 / 1">
+          <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/30 to-transparent" />
+          <button
+            onClick={() => openExercise(current.exerciseName)}
+            className="absolute top-2.5 left-2.5 flex items-center gap-1 bg-black/55 backdrop-blur text-white text-[11px] font-semibold rounded-full pl-2 pr-2.5 py-1.5"
+          >
+            <Info size={12} /> How to
+          </button>
+          <div className="absolute inset-x-0 bottom-0 px-4 pb-2.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-accent-light">
+              {current.group}
+              {def.trial && (!trial || trial.status === 'pending') && (
+                <span className="bg-warn/20 text-warn px-1.5 py-0.5 rounded">Trial</span>
+              )}
             </div>
-          )}
+            <h2 className="text-white font-bold text-xl leading-tight">{current.exerciseName}</h2>
+          </div>
+        </ExerciseHero>
+
+        <div className="px-4 pt-2 pb-4 space-y-3">
+          <div className="text-xs text-txt-secondary tabular-nums leading-relaxed">
+            <span className="text-txt-muted">Target </span>{formatTarget({ ...def, ...current.target })}
+            {lastTime && (
+              <>
+                <span className="text-txt-muted"> · Last </span>
+                {lastTime.sets.slice(0, 5).map(r => shortSet(r, timed)).join(', ')}
+              </>
+            )}
+          </div>
+
           {current.note && (
-            <div className="text-[12px] text-accent-light italic bg-accent/5 border border-accent/20 rounded-md px-3 py-2 mt-3 leading-snug">
-              {current.note}
-            </div>
+            <p className="text-xs text-txt-secondary italic leading-snug">{current.note}</p>
           )}
 
-          {/* Suggestion */}
-          {suggestions[current.exerciseName] && !isSuggestionDismissed(current.exerciseName) && (
-            <div className={`flex items-start gap-1.5 mt-3 px-3 py-2 rounded-md border ${
-              suggestions[current.exerciseName].plateau
-                ? 'bg-warn/5 border-warn/30 text-warn'
-                : 'bg-accent/5 border-accent/30 text-accent-light'
+          {showSuggestion && (
+            <div className={`flex items-start gap-2 px-3 py-2 rounded-lg border text-xs leading-snug ${
+              suggestion.plateau ? 'bg-warn/5 border-warn/30 text-warn' : 'bg-accent/5 border-accent/30 text-accent-light'
             }`}>
-              {suggestions[current.exerciseName].plateau ? <TrendingUp size={12} className="mt-0.5" /> : <Sparkles size={12} className="mt-0.5" />}
-              <div className="flex-1 text-[12px] leading-snug">
-                <span className="font-bold">Next session:</span> {suggestions[current.exerciseName].headline}
-              </div>
+              {suggestion.plateau ? <TrendingUp size={13} className="mt-0.5 flex-shrink-0" /> : <Sparkles size={13} className="mt-0.5 flex-shrink-0" />}
+              <div className="flex-1"><span className="font-bold">Aim for </span>{suggestion.headline}</div>
               <button
-                onClick={() => { dismissSuggestion(current.exerciseName); forceTick(n => n + 1) }}
-                className="text-txt-muted hover:text-white -mr-1 -mt-0.5"
-                aria-label="Dismiss"
+                onClick={() => { dismissSuggestion(current.exerciseName); rerender(n => n + 1) }}
+                className="p-1 -m-1 text-txt-muted hover:text-white"
+                aria-label="Hide suggestion"
               >
                 <X size={13} />
               </button>
             </div>
           )}
-          {suggestions[current.exerciseName] && isSuggestionDismissed(current.exerciseName) && (
+
+          {/* Sets */}
+          <div className="space-y-1.5">
+            {current.sets.map((st, i) => {
+              if (i === activeSet) {
+                return (
+                  <ActiveSet
+                    key={i}
+                    num={i + 1}
+                    total={current.sets.length}
+                    set={st}
+                    timed={timed}
+                    weightStep={weightStep}
+                    onChange={editActive}
+                  />
+                )
+              }
+              return (
+                <SetRow
+                  key={i}
+                  num={i + 1}
+                  set={st}
+                  def={def}
+                  onUndo={st.logged ? () => unlogSet(i) : null}
+                />
+              )
+            })}
+          </div>
+
+          <div className="flex gap-2">
             <button
-              onClick={() => { undismissSuggestion(current.exerciseName); forceTick(n => n + 1) }}
-              className="text-[10px] text-txt-muted hover:text-accent-light mt-2 underline"
+              onClick={addSet}
+              className="flex-1 text-xs text-txt-secondary hover:text-white border border-dashed border-bg-4 rounded-lg py-2.5 flex items-center justify-center gap-1"
             >
-              Show suggestion
+              <Plus size={13} /> Add set
             </button>
-          )}
+            {canDropLast && (
+              <button
+                onClick={dropLastSet}
+                className="text-xs text-txt-secondary hover:text-danger border border-dashed border-bg-4 rounded-lg px-3 py-2.5 flex items-center justify-center gap-1"
+              >
+                <Trash2 size={13} /> Drop last
+              </button>
+            )}
+          </div>
         </div>
-
-        <div className="space-y-2">
-          {current.sets.map((st, i) => (
-            <SetCard
-              key={i}
-              num={i + 1}
-              row={st}
-              onChange={(field, val) => updateSet(i, { [field]: val })}
-              onLog={() => logSet(i)}
-              onUnlog={() => unlogSet(i)}
-              onRemove={current.sets.length > 1 ? () => removeSet(i) : null}
-            />
-          ))}
-
-          <button
-            onClick={addSet}
-            className="w-full text-[12px] text-txt-secondary hover:text-white border border-dashed border-bg-3 hover:border-accent/60 rounded-md py-2 flex items-center justify-center gap-1"
-          >
-            <Plus size={13} /> Add set
-          </button>
-        </div>
-
-        {result?.ok && (
-          <div className="flex items-start gap-2 bg-success/10 border border-success/30 rounded-lg px-3 py-2.5 text-success text-sm">
-            <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0" />
-            <div>Session saved. {result.total} sets committed.</div>
-          </div>
-        )}
-        {result && (result.mode === 'legacy' || result.mode === 'legacy-fallback') && result.failed > 0 && (
-          <div className="bg-danger/10 border border-danger/30 rounded-lg px-3 py-2.5">
-            <div className="flex items-start gap-2 text-danger text-sm mb-2">
-              <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-              <div className="flex-1">
-                Saved {result.succeeded}/{result.total} sets. {result.failed} failed:
-              </div>
-            </div>
-            <ul className="text-[11px] text-danger/90 space-y-0.5 ml-6 mb-2">
-              {(result.failures || []).map((f, i) => (
-                <li key={i}>
-                  Set {f.row?.set_num} of {f.row?.exercise} — {f.error}
-                </li>
-              ))}
-            </ul>
-            <button
-              onClick={handleRetryFailed}
-              disabled={finishing}
-              className="ml-6 bg-danger/20 hover:bg-danger/30 disabled:opacity-50 text-danger text-xs font-semibold rounded-md px-3 py-1.5"
-            >
-              {finishing ? 'Retrying…' : 'Retry failed sets only'}
-            </button>
-          </div>
-        )}
-        {result && result.ok === false && result.error && (
-          <div className="flex items-start gap-2 bg-danger/10 border border-danger/30 rounded-lg px-3 py-2.5 text-danger text-sm">
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-            <span className="break-all">{result.error}</span>
-          </div>
-        )}
-
-        <div className="h-20" />
       </div>
 
-      {/* Sticky footer */}
-      <div className="flex-shrink-0 px-3 py-3 bg-bg-1 border-t border-bg-3 space-y-2">
-        {totalLogged > 0 && (
-          <button
-            onClick={handleSaveAndContinue}
-            disabled={pausing || finishing}
-            className="w-full bg-warn/10 hover:bg-warn/20 disabled:opacity-40 text-warn font-semibold rounded-lg py-2 flex items-center justify-center gap-2 border border-warn/30 text-[13px]"
-          >
-            {pausing ? (
-              <><Loader2 size={14} className="animate-spin" /> Saving progress…</>
-            ) : (
-              <><BookmarkCheck size={14} /> Save & continue later ({totalLogged} sets)</>
-            )}
-          </button>
+      {/* Footer: rest bar + the one button that matters */}
+      <div className="flex-shrink-0 bg-bg-1 border-t border-bg-3">
+        {rest && (
+          <RestBar
+            key={rest.endsAt}
+            rest={rest}
+            onAdd={() => setRest(r => r && { endsAt: r.endsAt + 30_000, total: r.total + 30 })}
+            onDone={() => setRest(null)}
+          />
         )}
-
-        <div className="flex gap-2">
-          {allLoggedOnCurrent && !isLast ? (
+        <div className="px-3 py-3">
+          {active ? (
             <button
-              onClick={goNext}
-              className="flex-1 bg-accent hover:bg-accent-dark text-white font-semibold rounded-xl py-3 flex items-center justify-center gap-2"
+              onClick={logActive}
+              disabled={isBlank(active.weight_kg) && isBlank(active.reps)}
+              className="w-full bg-accent active:bg-accent-dark disabled:opacity-40 text-white rounded-2xl py-3.5 flex items-center justify-center gap-2.5 shadow-lg shadow-accent/25 active:scale-[0.99] transition-transform"
             >
-              Next Exercise <ChevronRight size={18} />
+              <Check size={22} strokeWidth={3} />
+              <span className="font-bold text-base">Log set {activeSet + 1}</span>
+              <span className="text-white/75 text-sm tabular-nums">{formatSet(def, active.weight_kg, active.reps)}</span>
             </button>
-          ) : isLast ? (
+          ) : allDone ? (
             <button
-              onClick={handleFinish}
-              disabled={finishing || totalLogged === 0}
-              className="flex-1 bg-success hover:opacity-90 disabled:opacity-40 text-white font-semibold rounded-xl py-3 flex items-center justify-center gap-2 shadow-lg shadow-success/20"
+              onClick={finish}
+              className="w-full bg-success text-white rounded-2xl py-3.5 flex items-center justify-center gap-2 font-bold text-base shadow-lg shadow-success/25"
             >
-              {finishing ? (
-                <><Loader2 size={18} className="animate-spin" /> Saving…</>
-              ) : (
-                <><Flag size={18} /> Finish & Save ({totalLogged})</>
-              )}
+              <Flag size={20} /> Finish workout
             </button>
           ) : (
             <button
-              onClick={goNext}
-              className="flex-1 bg-bg-2 hover:bg-bg-3 text-txt-secondary font-semibold rounded-xl py-3 flex items-center justify-center gap-2 border border-bg-3"
+              onClick={() => goTo(nextIdx)}
+              className="w-full bg-accent text-white rounded-2xl py-3.5 flex items-center justify-center gap-2 font-bold text-base"
             >
-              Skip to Next <ChevronRight size={18} />
+              Next: {state[nextIdx].exerciseName} <ChevronRight size={20} />
             </button>
           )}
         </div>
       </div>
 
-      {rest && (
-        <RestTimerOverlay
-          key={rest.startedAt}
-          duration={rest.duration}
-          startedAt={rest.startedAt}
-          sessionPaused={isPaused}
-          onTogglePause={togglePause}
-          onDone={() => setRest(null)}
-          onSkip={() => setRest(null)}
-        />
-      )}
-
-      {trialPrompt && (
-        <TrialPainPrompt
-          exerciseName={trialPrompt.exerciseName}
-          phase={phase}
-          onDone={handleTrialDone}
-        />
-      )}
-      {recalPrompt && (
-        <RecalibratePrompt
-          exerciseName={recalPrompt.exerciseName}
-          suggestion={recalPrompt.suggestion}
-          actualWeight={recalPrompt.actualWeight}
-          onDone={handleRecalDone}
-        />
-      )}
       {summary && (
         <PostSessionSummary
           workoutType={workoutType}
           loggedRows={summary.loggedRows}
-          rows={[...rows, ...summary.loggedRows]}
+          rows={rows}
           exercises={exercises}
           durationSec={summary.durationSec}
-          onDone={handleSummaryDone}
+          onDone={endGuidedSession}
         />
+      )}
+      {followUps?.length > 0 && (
+        <FollowUps queue={followUps} onNext={() => setFollowUps(q => q.slice(1))} />
       )}
     </div>
   )
 }
 
-// ─── Trial pain prompt ─────────────────────────────────────────
+// ─── Exercise strip ────────────────────────────────────────────
 
-function TrialPainPrompt({ exerciseName, phase, onDone }) {
-  const handle = (answer) => {
-    if (answer === 'no') setTrialStatus(phase, exerciseName, 'cleared')
-    else setTrialStatus(phase, exerciseName, 'removed')
-    onDone()
-  }
+function ExerciseStrip({ state, visibleIdxs, currentIdx, onSelect, minimum }) {
+  const currentRef = useRef(null)
+  useEffect(() => {
+    currentRef.current?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+  }, [currentIdx])
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-bg-1 w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl border border-bg-3 p-5">
-        <div className="text-[10px] uppercase tracking-widest text-warn font-bold mb-1">Trial Exercise</div>
-        <h3 className="text-white font-bold text-base mb-1">{exerciseName}</h3>
-        <p className="text-txt-secondary text-sm leading-snug">
-          Did this provoke pain at your focal site (right tibia / shin)?
-        </p>
-        <div className="grid grid-cols-3 gap-2 mt-4">
-          <button onClick={() => handle('yes')} className="bg-danger/15 border border-danger/40 text-danger font-semibold rounded-lg py-2.5 text-sm">Yes</button>
-          <button onClick={() => handle('mild')} className="bg-warn/15 border border-warn/40 text-warn font-semibold rounded-lg py-2.5 text-sm">Mild</button>
-          <button onClick={() => handle('no')} className="bg-success/15 border border-success/40 text-success font-semibold rounded-lg py-2.5 text-sm">No</button>
-        </div>
-        <p className="text-[11px] text-txt-muted mt-3 leading-snug">
-          Yes / Mild → exercise removed from the program for the rest of the recovery phase.
-          No → marked Cleared.
-        </p>
+    <div className="flex items-center gap-2 px-3 py-2 overflow-x-auto bg-bg-1/60 border-b border-bg-3 flex-shrink-0 [scrollbar-width:none]">
+      {minimum && (
+        <button
+          onClick={minimum.toggle}
+          aria-pressed={minimum.on}
+          className={`flex-shrink-0 h-11 px-3 rounded-xl border text-[11px] font-semibold flex items-center gap-1 ${
+            minimum.on ? 'bg-warn/15 border-warn/40 text-warn' : 'bg-bg-2 border-bg-3 text-txt-secondary'
+          }`}
+        >
+          <Zap size={13} /> Minimum
+        </button>
+      )}
+      {visibleIdxs.map(i => {
+        const ex = state[i]
+        const done = ex.sets.every(s => s.logged)
+        const started = ex.sets.some(s => s.logged)
+        const isCurrent = i === currentIdx
+        return (
+          <button
+            key={i}
+            ref={isCurrent ? currentRef : null}
+            onClick={() => onSelect(i)}
+            aria-label={ex.exerciseName}
+            aria-current={isCurrent}
+            className={`relative flex-shrink-0 rounded-xl p-0.5 border-2 transition-colors ${
+              isCurrent ? 'border-accent' : 'border-transparent'
+            }`}
+          >
+            <ExerciseThumb name={ex.exerciseName} size={40} className={done ? 'opacity-40' : ''} />
+            {done && (
+              <span className="absolute inset-0 flex items-center justify-center">
+                <span className="w-5 h-5 rounded-full bg-success flex items-center justify-center">
+                  <Check size={12} strokeWidth={3.5} className="text-white" />
+                </span>
+              </span>
+            )}
+            {!done && started && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-accent border-2 border-bg-1" />
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ─── Sets ──────────────────────────────────────────────────────
+
+function ActiveSet({ num, total, set, timed, weightStep, onChange }) {
+  return (
+    <div className="bg-bg-1 border border-accent/50 rounded-2xl p-3 shadow-lg shadow-accent/5">
+      <div className="text-[10px] uppercase tracking-widest text-accent-light font-bold mb-2">
+        Set {num} of {total}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Stepper label="kg" value={set.weight_kg} step={weightStep} onChange={v => onChange('weight_kg', v)} />
+        <Stepper label={timed ? 'seconds' : 'reps'} value={set.reps} step={timed ? 5 : 1} onChange={v => onChange('reps', v)} />
+      </div>
+      <div className="flex items-center gap-1.5 mt-3">
+        <span className="text-[10px] uppercase tracking-wider text-txt-muted font-bold w-8">RPE</span>
+        {RPE_CHOICES.map(n => {
+          const on = Number(set.rpe) === n
+          return (
+            <button
+              key={n}
+              onClick={() => onChange('rpe', on ? '' : String(n))}
+              aria-pressed={on}
+              className={`flex-1 h-9 rounded-lg text-sm font-semibold tabular-nums border ${
+                on ? 'bg-accent border-accent text-white' : 'bg-bg-2 border-bg-3 text-txt-secondary'
+              }`}
+            >
+              {n}
+            </button>
+          )
+        })}
       </div>
     </div>
   )
 }
 
-// ─── Recalibrate prompt ────────────────────────────────────────
-
-function RecalibratePrompt({ exerciseName, suggestion, actualWeight, onDone }) {
-  const [weight, setWeight] = useState(String(actualWeight || suggestion?.weight || ''))
-  const submit = () => {
-    const w = Number(weight)
-    if (!Number.isNaN(w) && w > 0) setRecalibratedWeight(exerciseName, w)
-    onDone()
+function Stepper({ label, value, step, onChange }) {
+  const bump = (dir) => {
+    const n = Number(value) || 0
+    const next = Math.max(0, Math.round((n + dir * step) * 100) / 100)
+    onChange(String(next))
   }
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-bg-1 w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl border border-bg-3 p-5">
-        <div className="text-[10px] uppercase tracking-widest text-accent-light font-bold mb-1">Recalibrate</div>
-        <h3 className="text-white font-bold text-base mb-1">{exerciseName}</h3>
-        <p className="text-txt-secondary text-sm leading-snug">
-          You've overridden the suggestion 3 sessions in a row. Set a new baseline weight?
-        </p>
-        <div className="mt-4">
-          <label className="block text-[11px] text-txt-muted uppercase tracking-wider mb-1">Baseline weight (kg)</label>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={weight}
-            onChange={e => setWeight(e.target.value)}
-            className="w-full bg-bg-2 text-white text-base rounded-lg px-3 py-2.5 border border-bg-3 focus:border-accent focus:outline-none tabular-nums"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-2 mt-4">
-          <button onClick={onDone} className="bg-bg-2 border border-bg-3 text-txt-secondary font-semibold rounded-lg py-2.5 text-sm">Skip</button>
-          <button onClick={submit} className="bg-accent hover:bg-accent-dark text-white font-semibold rounded-lg py-2.5 text-sm">Set baseline</button>
-        </div>
+    <div>
+      <div className="flex items-stretch bg-bg-2 border border-bg-3 rounded-xl overflow-hidden h-14">
+        <button onClick={() => bump(-1)} className="w-12 flex items-center justify-center text-txt-secondary active:bg-bg-3" aria-label={`Less ${label}`}>
+          <Minus size={20} />
+        </button>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={value ?? ''}
+          onChange={e => onChange(e.target.value.replace(',', '.'))}
+          onFocus={e => e.target.select()}
+          aria-label={label}
+          className="flex-1 min-w-0 bg-transparent text-white text-2xl font-bold text-center tabular-nums focus:outline-none"
+        />
+        <button onClick={() => bump(1)} className="w-12 flex items-center justify-center text-txt-secondary active:bg-bg-3" aria-label={`More ${label}`}>
+          <Plus size={20} />
+        </button>
       </div>
+      <div className="text-[10px] uppercase tracking-wider text-txt-muted text-center mt-1">{label}</div>
     </div>
   )
 }
 
-// ─── Top-right running workout clock ───────────────────────────
+function SetRow({ num, set, def, onUndo }) {
+  return (
+    <div className={`flex items-center gap-3 rounded-xl px-3 h-11 border ${
+      set.logged ? 'bg-success/10 border-success/30' : 'bg-bg-1 border-bg-3'
+    }`}>
+      <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 ${
+        set.logged ? 'bg-success text-white' : 'bg-bg-3 text-txt-secondary'
+      }`}>
+        {set.logged ? <Check size={13} strokeWidth={3} /> : num}
+      </div>
+      <div className={`flex-1 text-sm tabular-nums ${set.logged ? 'text-white font-semibold' : 'text-txt-muted'}`}>
+        {formatSet(def, set.weight_kg, set.reps)}
+        {set.logged && set.rpe ? <span className="text-txt-secondary font-normal"> · RPE {set.rpe}</span> : null}
+      </div>
+      {onUndo && (
+        <button onClick={onUndo} className="flex items-center gap-1 text-[11px] text-txt-secondary hover:text-white p-2 -mr-2">
+          <Undo2 size={12} /> Undo
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ─── Rest bar ──────────────────────────────────────────────────
+
+function RestBar({ rest, onAdd, onDone }) {
+  const [now, setNow] = useState(() => Date.now())
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      const t = Date.now()
+      setNow(t)
+      if (t >= rest.endsAt) {
+        clearInterval(id)
+        restOverChime()
+        doneRef.current()
+      }
+    }, 250)
+    return () => clearInterval(id)
+  }, [rest.endsAt])
+
+  const left = Math.max(0, Math.ceil((rest.endsAt - now) / 1000))
+  const critical = left <= 10
+  return (
+    <div className="relative border-b border-bg-3">
+      <div
+        className={`absolute inset-y-0 left-0 transition-all duration-300 ease-linear ${critical ? 'bg-danger/20' : 'bg-accent/15'}`}
+        style={{ width: `${Math.min(100, (left / rest.total) * 100)}%` }}
+      />
+      <div className="relative flex items-center gap-3 px-4 py-2">
+        <span className="text-[10px] uppercase tracking-widest text-txt-muted font-bold">Rest</span>
+        <span className={`text-lg font-bold tabular-nums flex-1 ${critical ? 'text-danger' : 'text-white'}`}>
+          {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+        </span>
+        <button onClick={onAdd} className="text-xs font-semibold text-txt-secondary bg-bg-2 border border-bg-3 rounded-full px-3 py-1.5">+30s</button>
+        <button onClick={onDone} className="text-xs font-semibold text-white bg-bg-3 rounded-full px-3 py-1.5">Skip</button>
+      </div>
+    </div>
+  )
+}
 
 function WorkoutClock({ startedAt, pause }) {
   const [now, setNow] = useState(() => Date.now())
@@ -848,327 +658,70 @@ function WorkoutClock({ startedAt, pause }) {
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [])
-  const elapsedSec = Math.max(0, Math.floor(elapsedMs(startedAt, now, pause) / 1000))
-  const paused = pause?.pausedAtMs != null
+  const sec = Math.floor(elapsedMs(startedAt, now, pause) / 1000)
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = String(sec % 60).padStart(2, '0')
   return (
-    <div className={`flex items-center gap-1.5 border rounded-full px-2.5 py-1 ${
-      paused ? 'bg-warn/10 border-warn/30' : 'bg-bg-2 border-bg-3'
-    }`}>
-      <Timer size={12} className={paused ? 'text-warn' : 'text-accent-light'} />
-      <span className={`text-[12px] font-bold tabular-nums whitespace-nowrap ${paused ? 'text-warn' : 'text-white'}`}>
-        {formatClock(elapsedSec)}
-      </span>
-    </div>
+    <span className="text-xs font-bold tabular-nums">
+      {h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`}
+    </span>
   )
 }
 
-// ─── Set card ──────────────────────────────────────────────────
+// ─── Helpers ───────────────────────────────────────────────────
 
-function SetCard({ num, row, onChange, onLog, onUnlog, onRemove }) {
-  const canLog = !row.logged && (!isBlank(row.weight_kg) || !isBlank(row.reps))
-
-  return (
-    <div className={`rounded-xl border overflow-hidden ${
-      row.logged
-        ? 'bg-success/10 border-success/40'
-        : 'bg-bg-1 border-bg-3'
-    }`}>
-      <div className="flex items-center gap-2 px-3 py-2">
-        <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-xs font-bold ${
-          row.logged ? 'bg-success text-white' : 'bg-bg-2 text-txt-secondary'
-        }`}>
-          {row.logged ? <Check size={13} /> : num}
-        </div>
-        <div className="grid grid-cols-[1fr_1fr_54px] gap-1.5 flex-1">
-          <NumInput
-            value={row.weight_kg} placeholder="kg"
-            onChange={v => onChange('weight_kg', v)}
-            disabled={row.logged}
-          />
-          <NumInput
-            value={row.reps} placeholder="reps"
-            onChange={v => onChange('reps', v)}
-            disabled={row.logged}
-          />
-          <NumInput
-            value={row.rpe} placeholder="RPE"
-            onChange={v => onChange('rpe', v)}
-            disabled={row.logged}
-          />
-        </div>
-        {row.logged ? (
-          <button
-            onClick={onUnlog}
-            className="px-2 py-1 text-[11px] text-white/70 hover:text-white"
-            aria-label="Undo log"
-          >
-            Undo
-          </button>
-        ) : (
-          <button
-            onClick={onLog}
-            disabled={!canLog}
-            className="px-3 py-1.5 bg-accent hover:bg-accent-dark disabled:opacity-30 text-white text-[11px] font-bold rounded-md"
-          >
-            Log
-          </button>
-        )}
-        {onRemove && !row.logged && (
-          <button
-            onClick={onRemove}
-            className="p-1 text-txt-muted hover:text-danger"
-            aria-label="Remove set"
-          >
-            <Trash2 size={13} />
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function NumInput({ value, onChange, placeholder, disabled }) {
-  return (
-    <input
-      type="text"
-      inputMode="decimal"
-      value={value ?? ''}
-      onChange={e => onChange(e.target.value)}
-      placeholder={placeholder}
-      disabled={disabled}
-      className={`text-sm rounded-md px-2 py-1.5 border text-center tabular-nums focus:outline-none w-full ${
-        disabled
-          ? 'bg-transparent text-white border-transparent font-semibold'
-          : 'bg-bg-2 text-white border-bg-3 focus:border-accent'
-      }`}
-    />
-  )
-}
-
-// ─── Rest timer overlay + beep ────────────────────────────────
-
-function RestTimerOverlay({ duration, startedAt, sessionPaused, onTogglePause, onDone, onSkip }) {
-  // The rest timer maintains its own pause accumulation so a session pause
-  // mid-rest doesn't drain the rest countdown. The session pause button is
-  // also reflected here as the visible Pause/Resume control.
-  const [restPause, setRestPause] = useState({ pausedAtMs: null, accumPauseMs: 0 })
-  const [remaining, setRemaining] = useState(duration)
-  const beepedRef = useRef(false)
-  const prevSessionPaused = useRef(sessionPaused)
-
-  // Mirror session pause state into rest pause — toggling either pauses both.
-  useEffect(() => {
-    if (sessionPaused === prevSessionPaused.current) return
-    prevSessionPaused.current = sessionPaused
-    setRestPause(p => {
-      if (sessionPaused && p.pausedAtMs == null) return { ...p, pausedAtMs: Date.now() }
-      if (!sessionPaused && p.pausedAtMs != null) {
-        return { pausedAtMs: null, accumPauseMs: p.accumPauseMs + (Date.now() - p.pausedAtMs) }
-      }
-      return p
-    })
-  }, [sessionPaused])
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      const elapsed = elapsedMs(startedAt, Date.now(), restPause) / 1000
-      const left = Math.max(0, duration - elapsed)
-      setRemaining(Math.ceil(left))
-      if (left <= 0 && !restPause.pausedAtMs) {
-        clearInterval(id)
-        if (!beepedRef.current) {
-          beepedRef.current = true
-          playRestEndBeep()
-        }
-        onDone()
-      }
-    }, 250)
-    return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restPause, duration, startedAt])
-
-  const isPaused = restPause.pausedAtMs != null
-  const pct = Math.max(0, remaining) / duration
-  const isCritical = remaining <= 10 && !isPaused
-  const r = 56
-  const c = 2 * Math.PI * r
-  const dashoffset = c * (1 - pct)
-  const color = isPaused ? '#FF9F0A' : (isCritical ? '#FF453A' : '#4F86F7')
-
-  const mins = Math.floor(remaining / 60)
-  const secs = remaining % 60
-  const fmt = mins > 0 ? `${mins}:${String(secs).padStart(2, '0')}` : `${secs}s`
-
-  return (
-    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-      <div className="flex flex-col items-center">
-        <div className="text-[11px] uppercase tracking-widest text-txt-muted mb-3">
-          {isPaused ? 'Paused' : 'Rest'}
-        </div>
-        <div className="relative">
-          <svg width="160" height="160" viewBox="0 0 160 160">
-            <circle cx="80" cy="80" r={r} stroke="#272727" strokeWidth="6" fill="none" />
-            <circle
-              cx="80" cy="80" r={r}
-              stroke={color} strokeWidth="6" fill="none"
-              strokeDasharray={c}
-              strokeDashoffset={dashoffset}
-              strokeLinecap="round"
-              transform="rotate(-90 80 80)"
-              style={{ transition: 'stroke-dashoffset 250ms linear, stroke 200ms' }}
-            />
-          </svg>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-4xl font-bold tabular-nums" style={{ color }}>{fmt}</span>
-          </div>
-        </div>
-        <div className="mt-6 flex items-center gap-2">
-          <button
-            onClick={onTogglePause}
-            className={`px-5 py-2.5 text-sm font-semibold rounded-full border flex items-center gap-2 ${
-              isPaused
-                ? 'bg-warn/15 border-warn/40 text-warn'
-                : 'bg-bg-2 hover:bg-bg-3 border-bg-3 text-white'
-            }`}
-          >
-            {isPaused ? <><Play size={14} /> Resume</> : <><Pause size={14} /> Pause</>}
-          </button>
-          <button
-            onClick={onSkip}
-            className="px-5 py-2.5 bg-bg-2 hover:bg-bg-3 text-white text-sm font-semibold rounded-full border border-bg-3 flex items-center gap-2"
-          >
-            <SkipForward size={14} /> Skip
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Reuse one AudioContext per page so we don't leak on every rest end.
-let sharedAudioCtx = null
-function getAudioCtx() {
-  if (sharedAudioCtx) return sharedAudioCtx
+function loadOrBuild(storageKey, exercises, rows, sessionISO, workoutType) {
   try {
-    const AC = window.AudioContext || window.webkitAudioContext
-    if (!AC) return null
-    sharedAudioCtx = new AC()
-  } catch { return null }
-  return sharedAudioCtx
-}
-
-function playRestEndBeep() {
-  const ctx = getAudioCtx()
-  if (!ctx) return
-  // iOS: may be suspended until user gesture. Tapping "Log" already counts as one.
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-  // Triple rising beep: pleasant, unmistakable.
-  const beep = (t, freq) => {
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.connect(gain); gain.connect(ctx.destination)
-    osc.frequency.value = freq
-    osc.type = 'sine'
-    const start = ctx.currentTime + t
-    gain.gain.setValueAtTime(0.0001, start)
-    gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02)
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22)
-    osc.start(start); osc.stop(start + 0.25)
-  }
-  beep(0.00, 660)
-  beep(0.22, 880)
-  beep(0.44, 1100)
-  // Also vibrate on devices that support it (Android; no-op on iOS).
-  try { navigator.vibrate?.([120, 60, 120]) } catch {}
-}
-
-// ─── Screen Wake Lock ──────────────────────────────────────────
-
-function useWakeLock(active) {
-  const lockRef = useRef(null)
-  useEffect(() => {
-    if (!active || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
-    let cancelled = false
-
-    const acquire = async () => {
-      try {
-        const lock = await navigator.wakeLock.request('screen')
-        if (cancelled) { lock.release().catch(() => {}); return }
-        lockRef.current = lock
-        lock.addEventListener('release', () => {
-          // System can drop the lock when tab is hidden; we'll re-acquire on focus.
-          lockRef.current = null
-        })
-      } catch {
-        // Unsupported / denied — silently no-op.
-      }
-    }
-
-    acquire()
-
-    const onVis = () => {
-      if (document.visibilityState === 'visible' && !lockRef.current) acquire()
-    }
-    document.addEventListener('visibilitychange', onVis)
-
-    return () => {
-      cancelled = true
-      document.removeEventListener('visibilitychange', onVis)
-      if (lockRef.current) {
-        lockRef.current.release().catch(() => {})
-        lockRef.current = null
-      }
-    }
-  }, [active])
-}
-
-// ─── Helpers ──────────────────────────────────────────────────
-
-function loadOrBuild(storageKey, exercises, lastByExercise) {
-  try {
-    const raw = localStorage.getItem(storageKey)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (parsed?.state && Array.isArray(parsed.state)) {
-        return {
-          state: parsed.state,
-          currentIdx: parsed.currentIdx || 0,
-          startedAt: parsed.startedAt || Date.now(),
-          pause: parsed.pause || { pausedAtMs: null, accumPauseMs: 0 },
-          minimumOnly: parsed.minimumOnly || false,
-        }
+    const parsed = JSON.parse(localStorage.getItem(storageKey))
+    if (Array.isArray(parsed?.state) && parsed.state.length) {
+      // Coming back to a session resumes the clock where it stopped.
+      const p = parsed.pause || { pausedAtMs: null, accumPauseMs: 0 }
+      const pause = p.pausedAtMs != null
+        ? { pausedAtMs: null, accumPauseMs: (p.accumPauseMs || 0) + (Date.now() - p.pausedAtMs) }
+        : p
+      return {
+        state: parsed.state,
+        currentIdx: Math.min(parsed.currentIdx || 0, parsed.state.length - 1),
+        startedAt: parsed.startedAt || Date.now(),
+        pause,
+        minimumOnly: !!parsed.minimumOnly,
       }
     }
   } catch {}
+  const state = buildFresh(exercises, rows, sessionISO, workoutType)
+  const firstOpen = state.findIndex(ex => ex.sets.some(s => !s.logged))
   return {
-    state: buildFresh(exercises, lastByExercise),
-    currentIdx: 0,
+    state,
+    currentIdx: Math.max(0, firstOpen),
     startedAt: Date.now(),
     pause: { pausedAtMs: null, accumPauseMs: 0 },
     minimumOnly: false,
   }
 }
 
-/** Pause-aware elapsed milliseconds since startedAt. While paused (pausedAtMs
- *  is set), the result is constant. Constant-derivation explained inline. */
-function elapsedMs(startedAt, now, pause) {
-  const accum = pause?.accumPauseMs || 0
-  const live = pause?.pausedAtMs ? (now - pause.pausedAtMs) : 0
-  return Math.max(0, now - startedAt - accum - live)
-}
-
-function buildFresh(exercises, lastByExercise) {
+/**
+ * A new session: each set pre-filled from the last time the exercise was
+ * done. Sets already in the log for this day come back as logged, so a
+ * session survives even if its local copy was cleared.
+ */
+function buildFresh(exercises, rows, sessionISO, workoutType) {
   return exercises.map(ex => {
-    const last = lastByExercise[ex.name] || []
+    const history = historyFor(rows, ex.name)
+    const today = (history.find(s => s.iso === sessionISO)?.sets || [])
+      .filter(r => String(r.workout_type) === workoutType)
+    const last = history.filter(s => s.iso !== sessionISO).pop()?.sets || []
+    const count = Math.max(ex.sets, today.length)
     const sets = []
-    for (let i = 0; i < ex.sets; i++) {
-      const l = last[i]
-      sets.push({
-        weight_kg: l ? String(l.weight_kg ?? ex.weight) : String(ex.weight || ''),
-        reps: l ? String(l.reps ?? ex.reps) : String(ex.reps || ''),
-        rpe: '',
-        notes: '',
-        logged: false,
+    for (let i = 0; i < count; i++) {
+      const done = today.find(r => Number(r.set_num) === i + 1)
+      const prev = last[i] || last[last.length - 1]
+      sets.push(done ? {
+        weight_kg: str(done.weight_kg), reps: str(done.reps), rpe: str(done.rpe), notes: str(done.notes), logged: true,
+      } : {
+        weight_kg: prev ? str(prev.weight_kg) : str(ex.weight || ''),
+        reps: prev ? str(prev.reps) : str(ex.reps || ''),
+        rpe: '', notes: '', logged: false,
       })
     }
     return {
@@ -1181,30 +734,22 @@ function buildFresh(exercises, lastByExercise) {
   })
 }
 
-function restDurationFor(group) {
-  return /superset/i.test(group) ? REST_SUPERSET : REST_MAIN
+/** Elapsed time excluding paused spans. */
+function elapsedMs(startedAt, now, pause) {
+  const live = pause?.pausedAtMs ? now - pause.pausedAtMs : 0
+  return Math.max(0, now - startedAt - (pause?.accumPauseMs || 0) - live)
 }
 
-function formatClock(totalSec) {
-  const h = Math.floor(totalSec / 3600)
-  const m = Math.floor((totalSec % 3600) / 60)
-  const s = totalSec % 60
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-  return `${m}:${String(s).padStart(2, '0')}`
+function shortSet(r, timed) {
+  const w = Number(r.weight_kg) || 0
+  const reps = `${Number(r.reps) || 0}${timed ? 's' : ''}`
+  return w ? `${w}×${reps}` : reps
 }
 
-function isBlank(v) { return v == null || v === '' }
+const isBlank = (v) => v == null || v === ''
+const str = (v) => (v == null ? '' : String(v))
 function toNum(v) {
   if (isBlank(v)) return ''
   const n = Number(v)
   return Number.isNaN(n) ? v : n
-}
-function fmtNum(v) {
-  if (isBlank(v)) return '—'
-  const n = Number(v)
-  return Number.isNaN(n) ? String(v) : String(n)
-}
-function isoToDate(iso) {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d)
 }

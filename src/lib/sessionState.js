@@ -52,20 +52,3 @@ export function getPausedSessions() {
   } catch {}
   return out
 }
-
-/** Boolean check for a single date. */
-export function hasPausedSession(iso) {
-  return !!getPausedSessions()[iso]
-}
-
-/** Lookup for a single date or null. */
-export function getPausedSession(iso) {
-  return getPausedSessions()[iso] || null
-}
-
-/** Manually clear an in-progress session — used if the user explicitly
- *  abandons one ("discard paused session" UI not yet shipped, but the
- *  helper exists). */
-export function clearPausedSession(iso, workoutType) {
-  try { localStorage.removeItem(`${PREFIX}${iso}:${workoutType}`) } catch {}
-}

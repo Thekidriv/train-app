@@ -1,0 +1,493 @@
+{
+  "_readme": "App exercise name -> free-exercise-db entry. `still` pins a single frame for holds. Run build.py to regenerate public/exercises and src/data.",
+  "photos": {
+    "Archer Push-Ups": {
+      "db": "Push-Up Wide"
+    },
+    "Back Squat": {
+      "db": "Barbell Squat"
+    },
+    "Barbell Hip Thrust": {
+      "db": "Barbell Hip Thrust"
+    },
+    "Bench Press": {
+      "db": "Barbell Bench Press - Medium Grip"
+    },
+    "Bodyweight Squats": {
+      "db": "Bodyweight Squat"
+    },
+    "Bulgarian Split Squats (BW)": {
+      "db": "Split Squat with Dumbbells"
+    },
+    "Cable Crossovers": {
+      "db": "Cable Crossover"
+    },
+    "Cable Crunch": {
+      "db": "Cable Crunch"
+    },
+    "Cable Curl": {
+      "db": "Standing Biceps Cable Curl"
+    },
+    "Cable Face Pull": {
+      "db": "Face Pull"
+    },
+    "Cable Woodchopper": {
+      "db": "Standing Cable Wood Chop"
+    },
+    "Calf Raise": {
+      "db": "Standing Dumbbell Calf Raise"
+    },
+    "Chest-Supported DB Row": {
+      "db": "Dumbbell Incline Row"
+    },
+    "Chin-Ups": {
+      "db": "Chin-Up"
+    },
+    "Close-Grip Bench Press": {
+      "db": "Close-Grip Barbell Bench Press"
+    },
+    "Couch Stretch": {
+      "db": "Kneeling Hip Flexor"
+    },
+    "DB Flyes": {
+      "db": "Dumbbell Flyes"
+    },
+    "DB Goblet Squat": {
+      "db": "Goblet Squat"
+    },
+    "DB Lateral Raise": {
+      "db": "Side Lateral Raise"
+    },
+    "DB Skullcrushers": {
+      "db": "Lying Dumbbell Tricep Extension"
+    },
+    "Dead Hangs": {
+      "db": "Scapular Pull-Up"
+    },
+    "Deadlift": {
+      "db": "Barbell Deadlift"
+    },
+    "Diamond Push-Ups": {
+      "db": "Push-Ups - Close Triceps Position"
+    },
+    "Dips": {
+      "db": "Dips - Triceps Version"
+    },
+    "EZ Bar Curl": {
+      "db": "EZ-Bar Curl"
+    },
+    "Easy Run": {
+      "db": "Running, Treadmill"
+    },
+    "Farmer's Carry Static Hold": {
+      "db": "Farmer's Walk",
+      "still": 1
+    },
+    "Hammer Curls": {
+      "db": "Hammer Curls"
+    },
+    "Hanging Knee Raise": {
+      "db": "Hanging Leg Raise"
+    },
+    "Hanging Leg Raises": {
+      "db": "Hanging Pike"
+    },
+    "Incline Bench Press": {
+      "db": "Barbell Incline Bench Press - Medium Grip"
+    },
+    "Incline DB Curl": {
+      "db": "Incline Dumbbell Curl"
+    },
+    "Incline DB Press": {
+      "db": "Incline Dumbbell Press"
+    },
+    "Inverted Rows": {
+      "db": "Inverted Row"
+    },
+    "Jumping Lunges": {
+      "db": "Split Jump"
+    },
+    "Lat Pulldown": {
+      "db": "Wide-Grip Lat Pulldown"
+    },
+    "Leg Curl": {
+      "db": "Lying Leg Curls"
+    },
+    "Lying Leg Curl": {
+      "db": "Lying Leg Curls"
+    },
+    "Leg Extension": {
+      "db": "Leg Extensions"
+    },
+    "Leg Press": {
+      "db": "Leg Press"
+    },
+    "Overhead Tricep Extension": {
+      "db": "Standing Dumbbell Triceps Extension"
+    },
+    "Pallof Press": {
+      "db": "Pallof Press"
+    },
+    "Pec Deck": {
+      "db": "Butterfly"
+    },
+    "Pike Push-Ups": {
+      "db": "Push-Ups With Feet Elevated"
+    },
+    "Pistol Squats": {
+      "db": "Kettlebell Pistol Squat"
+    },
+    "Plank": {
+      "db": "Plank",
+      "still": 1
+    },
+    "Plate Pinches": {
+      "db": "Plate Pinch",
+      "still": 1
+    },
+    "Pull-Ups": {
+      "db": "Pullups"
+    },
+    "Push Press": {
+      "db": "Push Press"
+    },
+    "Push-Ups": {
+      "db": "Pushups"
+    },
+    "Reverse Curls": {
+      "db": "Reverse Barbell Curl"
+    },
+    "Reverse Wrist Curls": {
+      "db": "Palms-Down Wrist Curl Over A Bench"
+    },
+    "Romanian Deadlift": {
+      "db": "Romanian Deadlift"
+    },
+    "Seated Cable Row": {
+      "db": "Seated Cable Rows"
+    },
+    "Seated DB Shoulder Press": {
+      "db": "Seated Dumbbell Press"
+    },
+    "Side Plank": {
+      "db": "Side Bridge",
+      "still": 1
+    },
+    "Single-Arm DB Press": {
+      "db": "Dumbbell One-Arm Shoulder Press"
+    },
+    "Single-Arm DB Row": {
+      "db": "One-Arm Dumbbell Row"
+    },
+    "Single-Arm Lat Pulldown": {
+      "db": "One Arm Lat Pulldown"
+    },
+    "Single-Leg Balance": {
+      "db": "Balance Board",
+      "still": 0
+    },
+    "Single-Leg Calf Raise": {
+      "db": "Calf Raise On A Dumbbell"
+    },
+    "Tibialis Raises": {
+      "db": "Smith Machine Reverse Calf Raises"
+    },
+    "Tricep Pushdown": {
+      "db": "Triceps Pushdown - Rope Attachment"
+    },
+    "Walking Lunges": {
+      "db": "Dumbbell Lunges"
+    },
+    "Weighted Pull-Ups": {
+      "db": "Weighted Pull Ups"
+    },
+    "World's Greatest Stretch": {
+      "db": "World's Greatest Stretch"
+    },
+    "Wrist Curls": {
+      "db": "Palms-Up Dumbbell Wrist Curl Over A Bench"
+    },
+    "Wrist Roller": {
+      "db": "Wrist Roller"
+    },
+    "Barbell Row": {
+      "db": "Bent Over Barbell Row"
+    },
+    "Overhead Press": {
+      "db": "Standing Military Press"
+    },
+    "Front Squat": {
+      "db": "Front Barbell Squat"
+    },
+    "Sumo Deadlift": {
+      "db": "Sumo Deadlift"
+    },
+    "Trap Bar Deadlift": {
+      "db": "Trap Bar Deadlift"
+    },
+    "Rack Pull": {
+      "db": "Rack Pulls"
+    },
+    "Stiff-Leg Deadlift": {
+      "db": "Stiff-Legged Barbell Deadlift"
+    },
+    "Good Morning": {
+      "db": "Good Morning"
+    },
+    "DB Bench Press": {
+      "db": "Dumbbell Bench Press"
+    },
+    "Decline Bench Press": {
+      "db": "Decline Barbell Bench Press"
+    },
+    "Machine Chest Press": {
+      "db": "Machine Bench Press"
+    },
+    "Incline DB Flyes": {
+      "db": "Incline Dumbbell Flyes"
+    },
+    "T-Bar Row": {
+      "db": "T-Bar Row with Handle"
+    },
+    "Straight-Arm Pulldown": {
+      "db": "Straight-Arm Pulldown"
+    },
+    "Close-Grip Lat Pulldown": {
+      "db": "Close-Grip Front Lat Pulldown"
+    },
+    "Back Extension": {
+      "db": "Hyperextensions (Back Extensions)"
+    },
+    "Barbell Shrug": {
+      "db": "Barbell Shrug"
+    },
+    "DB Shrug": {
+      "db": "Dumbbell Shrug"
+    },
+    "Arnold Press": {
+      "db": "Arnold Dumbbell Press"
+    },
+    "Machine Shoulder Press": {
+      "db": "Machine Shoulder (Military) Press"
+    },
+    "DB Front Raise": {
+      "db": "Front Dumbbell Raise"
+    },
+    "Rear Delt Fly": {
+      "db": "Seated Bent-Over Rear Delt Raise"
+    },
+    "Reverse Pec Deck": {
+      "db": "Reverse Machine Flyes"
+    },
+    "Upright Row": {
+      "db": "Upright Barbell Row"
+    },
+    "Barbell Curl": {
+      "db": "Barbell Curl"
+    },
+    "DB Curl": {
+      "db": "Dumbbell Bicep Curl"
+    },
+    "Preacher Curl": {
+      "db": "Preacher Curl"
+    },
+    "Concentration Curl": {
+      "db": "Concentration Curls"
+    },
+    "Spider Curl": {
+      "db": "Spider Curl"
+    },
+    "EZ Bar Skullcrusher": {
+      "db": "EZ-Bar Skullcrusher"
+    },
+    "Tricep Kickback": {
+      "db": "Tricep Dumbbell Kickback"
+    },
+    "Bench Dips": {
+      "db": "Bench Dips"
+    },
+    "Cable Overhead Tricep Extension": {
+      "db": "Cable Rope Overhead Triceps Extension"
+    },
+    "Hack Squat": {
+      "db": "Hack Squat"
+    },
+    "Bulgarian Split Squat": {
+      "db": "Split Squat with Dumbbells"
+    },
+    "DB Step-Ups": {
+      "db": "Dumbbell Step Ups"
+    },
+    "Reverse Lunge": {
+      "db": "Dumbbell Rear Lunge"
+    },
+    "Glute Bridge": {
+      "db": "Barbell Glute Bridge"
+    },
+    "Single-Leg Glute Bridge": {
+      "db": "Single Leg Glute Bridge"
+    },
+    "Cable Pull-Through": {
+      "db": "Pull Through"
+    },
+    "Cable Glute Kickback": {
+      "db": "One-Legged Cable Kickback"
+    },
+    "Seated Leg Curl": {
+      "db": "Seated Leg Curl"
+    },
+    "Hip Adduction": {
+      "db": "Thigh Adductor"
+    },
+    "Hip Abduction": {
+      "db": "Thigh Abductor"
+    },
+    "Seated Calf Raise": {
+      "db": "Seated Calf Raise"
+    },
+    "Kettlebell Swing": {
+      "db": "One-Arm Kettlebell Swings"
+    },
+    "Crunches": {
+      "db": "Crunches"
+    },
+    "Sit-Ups": {
+      "db": "Sit-Up"
+    },
+    "Reverse Crunch": {
+      "db": "Reverse Crunch"
+    },
+    "Russian Twist": {
+      "db": "Russian Twist"
+    },
+    "Ab Wheel Rollout": {
+      "db": "Ab Roller"
+    },
+    "Mountain Climbers": {
+      "db": "Mountain Climbers"
+    },
+    "Dead Bug": {
+      "db": "Dead Bug"
+    },
+    "DB Side Bend": {
+      "db": "Dumbbell Side Bend"
+    },
+    "Superman": {
+      "db": "Superman"
+    },
+    "Box Jump": {
+      "db": "Front Box Jump"
+    },
+    "Jump Squats": {
+      "db": "Freehand Jump Squat"
+    },
+    "Jump Rope": {
+      "db": "Rope Jumping"
+    },
+    "Rowing Machine": {
+      "db": "Rowing, Stationary"
+    },
+    "Stationary Bike": {
+      "db": "Bicycling, Stationary"
+    },
+    "Stair Climber": {
+      "db": "Stairmaster"
+    },
+    "Battle Ropes": {
+      "db": "Battling Ropes"
+    },
+    "Sled Push": {
+      "db": "Sled Push"
+    },
+    "Decline Push-Ups": {
+      "db": "Decline Push-Up"
+    },
+    "Incline Push-Ups": {
+      "db": "Incline Push-Up"
+    },
+    "Handstand Push-Ups": {
+      "db": "Handstand Push-Ups"
+    },
+    "Muscle-Ups": {
+      "db": "Muscle Up"
+    },
+    "Child's Pose": {
+      "db": "Child's Pose",
+      "still": 0
+    },
+    "Hamstring Stretch": {
+      "db": "Hamstring Stretch"
+    },
+    "Cat Stretch": {
+      "db": "Cat Stretch"
+    }
+  },
+  "manual": {
+    "Hollow Hold": {
+      "primary": [
+        "abdominals"
+      ],
+      "secondary": [
+        "quadriceps"
+      ],
+      "equipment": "body only",
+      "steps": [
+        "Lie on your back with arms extended overhead and legs straight.",
+        "Press your lower back flat into the floor and brace your abs.",
+        "Lift shoulders and legs a few inches off the floor so your body forms a shallow banana shape.",
+        "Hold, breathing shallowly, without letting your lower back peel off the floor."
+      ]
+    },
+    "L-Sit": {
+      "primary": [
+        "abdominals"
+      ],
+      "secondary": [
+        "quadriceps",
+        "triceps",
+        "shoulders"
+      ],
+      "equipment": "body only",
+      "steps": [
+        "Sit between parallettes or dip bars with hands beside your hips.",
+        "Lock your elbows and press down to lift your hips off the floor.",
+        "Raise straight legs until they are parallel to the floor, toes pointed.",
+        "Hold with shoulders pushed down away from your ears."
+      ]
+    },
+    "Spanish Squat": {
+      "primary": [
+        "quadriceps"
+      ],
+      "secondary": [
+        "glutes"
+      ],
+      "equipment": "bands",
+      "steps": [
+        "Loop a heavy band around a rack at knee height and step both legs into it so it sits behind your knees.",
+        "Walk back until the band is tight, feet shoulder-width apart.",
+        "Sit back and down with shins vertical, letting the band hold your knees back.",
+        "Drive up through the quads, keeping your torso upright throughout."
+      ]
+    },
+    "Burpees": {
+      "primary": [
+        "quadriceps"
+      ],
+      "secondary": [
+        "chest",
+        "shoulders",
+        "abdominals",
+        "hamstrings",
+        "calves"
+      ],
+      "equipment": "body only",
+      "steps": [
+        "Stand tall, then squat and place your hands on the floor just in front of your feet.",
+        "Jump both feet back into a push-up position and lower your chest to the floor.",
+        "Press up and jump your feet back in toward your hands.",
+        "Explode upward into a jump, reaching overhead, and land softly into the next rep."
+      ]
+    }
+  }
+}

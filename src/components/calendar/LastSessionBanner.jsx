@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { Clock, ChevronRight, X } from 'lucide-react'
-import { toISODate } from '../../lib/settings'
 import { useSheetData } from '../../lib/useSheetData'
 
 export default function LastSessionBanner({ workoutType, lastSession, selectedISO }) {
@@ -122,8 +121,7 @@ function groupByDate(rows, workoutType) {
   const map = {}
   for (const r of rows) {
     if (String(r.workout_type) !== workoutType) continue
-    if (!r.date) continue
-    const iso = toISODate(new Date(r.date))
+    const iso = r.date
     if (!map[iso]) map[iso] = []
     map[iso].push(r)
   }

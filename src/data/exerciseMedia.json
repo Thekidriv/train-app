@@ -1,0 +1,2036 @@
+{
+"Ab Wheel Rollout": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "ab-roller",
+"primary": [
+"abdominals"
+],
+"secondary": [
+"shoulders"
+]
+},
+"Archer Push-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "push-up-wide",
+"primary": [
+"chest"
+],
+"secondary": [
+"abdominals",
+"shoulders",
+"triceps"
+]
+},
+"Arnold Press": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "arnold-dumbbell-press",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"triceps"
+]
+},
+"Back Extension": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "hyperextensions-back-extensions",
+"primary": [
+"lower back"
+],
+"secondary": [
+"glutes",
+"hamstrings"
+]
+},
+"Back Squat": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "barbell-squat",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings",
+"lower back"
+]
+},
+"Barbell Curl": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "barbell-curl",
+"primary": [
+"biceps"
+],
+"secondary": [
+"forearms"
+]
+},
+"Barbell Hip Thrust": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "barbell-hip-thrust",
+"primary": [
+"glutes"
+],
+"secondary": [
+"calves",
+"hamstrings"
+]
+},
+"Barbell Row": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "bent-over-barbell-row",
+"primary": [
+"middle back"
+],
+"secondary": [
+"biceps",
+"lats",
+"shoulders"
+]
+},
+"Barbell Shrug": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "barbell-shrug",
+"primary": [
+"traps"
+],
+"secondary": []
+},
+"Battle Ropes": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "battling-ropes",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"chest",
+"forearms"
+]
+},
+"Bench Dips": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "bench-dips",
+"primary": [
+"triceps"
+],
+"secondary": [
+"chest",
+"shoulders"
+]
+},
+"Bench Press": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "barbell-bench-press-medium-grip",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Bodyweight Squats": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "bodyweight-squat",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"glutes",
+"hamstrings"
+]
+},
+"Box Jump": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "front-box-jump",
+"primary": [
+"hamstrings"
+],
+"secondary": [
+"abductors",
+"adductors",
+"calves",
+"glutes",
+"quadriceps"
+]
+},
+"Bulgarian Split Squat": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "split-squat-with-dumbbells",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"glutes",
+"hamstrings"
+]
+},
+"Bulgarian Split Squats (BW)": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "split-squat-with-dumbbells",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"glutes",
+"hamstrings"
+]
+},
+"Burpees": {
+"equipment": "body only",
+"frames": [],
+"img": null,
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"chest",
+"shoulders",
+"abdominals",
+"hamstrings",
+"calves"
+]
+},
+"Cable Crossovers": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "cable-crossover",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders"
+]
+},
+"Cable Crunch": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "cable-crunch",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"Cable Curl": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "standing-biceps-cable-curl",
+"primary": [
+"biceps"
+],
+"secondary": []
+},
+"Cable Face Pull": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "face-pull",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"middle back"
+]
+},
+"Cable Glute Kickback": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "one-legged-cable-kickback",
+"primary": [
+"glutes"
+],
+"secondary": [
+"hamstrings"
+]
+},
+"Cable Overhead Tricep Extension": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "cable-rope-overhead-triceps-extension",
+"primary": [
+"triceps"
+],
+"secondary": []
+},
+"Cable Pull-Through": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "pull-through",
+"primary": [
+"glutes"
+],
+"secondary": [
+"hamstrings",
+"lower back"
+]
+},
+"Cable Woodchopper": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "standing-cable-wood-chop",
+"primary": [
+"abdominals"
+],
+"secondary": [
+"shoulders"
+]
+},
+"Calf Raise": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "standing-dumbbell-calf-raise",
+"primary": [
+"calves"
+],
+"secondary": []
+},
+"Cat Stretch": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "cat-stretch",
+"primary": [
+"lower back"
+],
+"secondary": [
+"middle back",
+"traps"
+]
+},
+"Chest-Supported DB Row": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-incline-row",
+"primary": [
+"middle back"
+],
+"secondary": [
+"biceps",
+"forearms",
+"lats",
+"shoulders"
+]
+},
+"Child's Pose": {
+"equipment": "body only",
+"frames": [
+0
+],
+"img": "child-s-pose",
+"primary": [
+"lower back"
+],
+"secondary": [
+"glutes",
+"middle back"
+]
+},
+"Chin-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "chin-up",
+"primary": [
+"lats"
+],
+"secondary": [
+"biceps",
+"forearms",
+"middle back"
+]
+},
+"Close-Grip Bench Press": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "close-grip-barbell-bench-press",
+"primary": [
+"triceps"
+],
+"secondary": [
+"chest",
+"shoulders"
+]
+},
+"Close-Grip Lat Pulldown": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "close-grip-front-lat-pulldown",
+"primary": [
+"lats"
+],
+"secondary": [
+"biceps",
+"middle back",
+"shoulders"
+]
+},
+"Concentration Curl": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "concentration-curls",
+"primary": [
+"biceps"
+],
+"secondary": [
+"forearms"
+]
+},
+"Couch Stretch": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "kneeling-hip-flexor",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"quadriceps"
+]
+},
+"Crunches": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "crunches",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"DB Bench Press": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-bench-press",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"DB Curl": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-bicep-curl",
+"primary": [
+"biceps"
+],
+"secondary": [
+"forearms"
+]
+},
+"DB Flyes": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-flyes",
+"primary": [
+"chest"
+],
+"secondary": []
+},
+"DB Front Raise": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "front-dumbbell-raise",
+"primary": [
+"shoulders"
+],
+"secondary": []
+},
+"DB Goblet Squat": {
+"equipment": "kettlebells",
+"frames": [
+0,
+1
+],
+"img": "goblet-squat",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings",
+"shoulders"
+]
+},
+"DB Lateral Raise": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "side-lateral-raise",
+"primary": [
+"shoulders"
+],
+"secondary": []
+},
+"DB Shrug": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-shrug",
+"primary": [
+"traps"
+],
+"secondary": []
+},
+"DB Side Bend": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-side-bend",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"DB Skullcrushers": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "lying-dumbbell-tricep-extension",
+"primary": [
+"triceps"
+],
+"secondary": [
+"chest",
+"shoulders"
+]
+},
+"DB Step-Ups": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-step-ups",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Dead Bug": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "dead-bug",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"Dead Hangs": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "scapular-pull-up",
+"primary": [
+"traps"
+],
+"secondary": [
+"lats",
+"middle back"
+]
+},
+"Deadlift": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "barbell-deadlift",
+"primary": [
+"glutes",
+"hamstrings",
+"quadriceps"
+],
+"secondary": [
+"calves",
+"forearms",
+"lats",
+"lower back",
+"middle back",
+"traps"
+]
+},
+"Decline Bench Press": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "decline-barbell-bench-press",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Decline Push-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "decline-push-up",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Diamond Push-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "push-ups-close-triceps-position",
+"primary": [
+"triceps"
+],
+"secondary": [
+"chest",
+"shoulders"
+]
+},
+"Dips": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "dips-triceps-version",
+"primary": [
+"triceps"
+],
+"secondary": [
+"chest",
+"shoulders"
+]
+},
+"EZ Bar Curl": {
+"equipment": "e-z curl bar",
+"frames": [
+0,
+1
+],
+"img": "ez-bar-curl",
+"primary": [
+"biceps"
+],
+"secondary": []
+},
+"EZ Bar Skullcrusher": {
+"equipment": "e-z curl bar",
+"frames": [
+0,
+1
+],
+"img": "ez-bar-skullcrusher",
+"primary": [
+"triceps"
+],
+"secondary": [
+"forearms"
+]
+},
+"Easy Run": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "running-treadmill",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Farmer's Carry Static Hold": {
+"equipment": "other",
+"frames": [
+1
+],
+"img": "farmer-s-walk",
+"primary": [
+"forearms"
+],
+"secondary": [
+"abdominals",
+"glutes",
+"hamstrings",
+"lower back",
+"quadriceps",
+"traps"
+]
+},
+"Front Squat": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "front-barbell-squat",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Glute Bridge": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "barbell-glute-bridge",
+"primary": [
+"glutes"
+],
+"secondary": [
+"calves",
+"hamstrings"
+]
+},
+"Good Morning": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "good-morning",
+"primary": [
+"hamstrings"
+],
+"secondary": [
+"abdominals",
+"glutes",
+"lower back"
+]
+},
+"Hack Squat": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "hack-squat",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Hammer Curls": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "hammer-curls",
+"primary": [
+"biceps"
+],
+"secondary": []
+},
+"Hamstring Stretch": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "hamstring-stretch",
+"primary": [
+"hamstrings"
+],
+"secondary": []
+},
+"Handstand Push-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "handstand-push-ups",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"triceps"
+]
+},
+"Hanging Knee Raise": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "hanging-leg-raise",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"Hanging Leg Raises": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "hanging-pike",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"Hip Abduction": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "thigh-abductor",
+"primary": [
+"abductors"
+],
+"secondary": [
+"glutes"
+]
+},
+"Hip Adduction": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "thigh-adductor",
+"primary": [
+"adductors"
+],
+"secondary": [
+"glutes",
+"hamstrings"
+]
+},
+"Hollow Hold": {
+"equipment": "body only",
+"frames": [],
+"img": null,
+"primary": [
+"abdominals"
+],
+"secondary": [
+"quadriceps"
+]
+},
+"Incline Bench Press": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "barbell-incline-bench-press-medium-grip",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Incline DB Curl": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "incline-dumbbell-curl",
+"primary": [
+"biceps"
+],
+"secondary": []
+},
+"Incline DB Flyes": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "incline-dumbbell-flyes",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders"
+]
+},
+"Incline DB Press": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "incline-dumbbell-press",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Incline Push-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "incline-push-up",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Inverted Rows": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "inverted-row",
+"primary": [
+"middle back"
+],
+"secondary": [
+"lats"
+]
+},
+"Jump Rope": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "rope-jumping",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"hamstrings"
+]
+},
+"Jump Squats": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "freehand-jump-squat",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Jumping Lunges": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "split-jump",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Kettlebell Swing": {
+"equipment": "kettlebells",
+"frames": [
+0,
+1
+],
+"img": "one-arm-kettlebell-swings",
+"primary": [
+"hamstrings"
+],
+"secondary": [
+"calves",
+"glutes",
+"lower back",
+"shoulders"
+]
+},
+"L-Sit": {
+"equipment": "body only",
+"frames": [],
+"img": null,
+"primary": [
+"abdominals"
+],
+"secondary": [
+"quadriceps",
+"triceps",
+"shoulders"
+]
+},
+"Lat Pulldown": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "wide-grip-lat-pulldown",
+"primary": [
+"lats"
+],
+"secondary": [
+"biceps",
+"middle back",
+"shoulders"
+]
+},
+"Leg Curl": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "lying-leg-curls",
+"primary": [
+"hamstrings"
+],
+"secondary": []
+},
+"Leg Extension": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "leg-extensions",
+"primary": [
+"quadriceps"
+],
+"secondary": []
+},
+"Leg Press": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "leg-press",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Lying Leg Curl": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "lying-leg-curls",
+"primary": [
+"hamstrings"
+],
+"secondary": []
+},
+"Machine Chest Press": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "machine-bench-press",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Machine Shoulder Press": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "machine-shoulder-military-press",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"triceps"
+]
+},
+"Mountain Climbers": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "mountain-climbers",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"chest",
+"hamstrings",
+"shoulders"
+]
+},
+"Muscle-Ups": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "muscle-up",
+"primary": [
+"lats"
+],
+"secondary": [
+"abdominals",
+"biceps",
+"forearms",
+"middle back",
+"shoulders",
+"traps",
+"triceps"
+]
+},
+"Overhead Press": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "standing-military-press",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"triceps"
+]
+},
+"Overhead Tricep Extension": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "standing-dumbbell-triceps-extension",
+"primary": [
+"triceps"
+],
+"secondary": []
+},
+"Pallof Press": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "pallof-press",
+"primary": [
+"abdominals"
+],
+"secondary": [
+"chest",
+"shoulders",
+"triceps"
+]
+},
+"Pec Deck": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "butterfly",
+"primary": [
+"chest"
+],
+"secondary": []
+},
+"Pike Push-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "push-ups-with-feet-elevated",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Pistol Squats": {
+"equipment": "kettlebells",
+"frames": [
+0,
+1
+],
+"img": "kettlebell-pistol-squat",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings",
+"shoulders"
+]
+},
+"Plank": {
+"equipment": "body only",
+"frames": [
+1
+],
+"img": "plank",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"Plate Pinches": {
+"equipment": "other",
+"frames": [
+1
+],
+"img": "plate-pinch",
+"primary": [
+"forearms"
+],
+"secondary": []
+},
+"Preacher Curl": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "preacher-curl",
+"primary": [
+"biceps"
+],
+"secondary": []
+},
+"Pull-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "pullups",
+"primary": [
+"lats"
+],
+"secondary": [
+"biceps",
+"middle back"
+]
+},
+"Push Press": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "push-press",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"quadriceps",
+"triceps"
+]
+},
+"Push-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "pushups",
+"primary": [
+"chest"
+],
+"secondary": [
+"shoulders",
+"triceps"
+]
+},
+"Rack Pull": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "rack-pulls",
+"primary": [
+"lower back"
+],
+"secondary": [
+"forearms",
+"glutes",
+"hamstrings",
+"traps"
+]
+},
+"Rear Delt Fly": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "seated-bent-over-rear-delt-raise",
+"primary": [
+"shoulders"
+],
+"secondary": []
+},
+"Reverse Crunch": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "reverse-crunch",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"Reverse Curls": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "reverse-barbell-curl",
+"primary": [
+"biceps"
+],
+"secondary": [
+"forearms"
+]
+},
+"Reverse Lunge": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-rear-lunge",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Reverse Pec Deck": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "reverse-machine-flyes",
+"primary": [
+"shoulders"
+],
+"secondary": []
+},
+"Reverse Wrist Curls": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "palms-down-wrist-curl-over-a-bench",
+"primary": [
+"forearms"
+],
+"secondary": []
+},
+"Romanian Deadlift": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "romanian-deadlift",
+"primary": [
+"hamstrings"
+],
+"secondary": [
+"calves",
+"glutes",
+"lower back"
+]
+},
+"Rowing Machine": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "rowing-stationary",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"biceps",
+"calves",
+"glutes",
+"hamstrings",
+"lower back",
+"middle back"
+]
+},
+"Russian Twist": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "russian-twist",
+"primary": [
+"abdominals"
+],
+"secondary": [
+"lower back"
+]
+},
+"Seated Cable Row": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "seated-cable-rows",
+"primary": [
+"middle back"
+],
+"secondary": [
+"biceps",
+"lats",
+"shoulders"
+]
+},
+"Seated Calf Raise": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "seated-calf-raise",
+"primary": [
+"calves"
+],
+"secondary": []
+},
+"Seated DB Shoulder Press": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "seated-dumbbell-press",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"triceps"
+]
+},
+"Seated Leg Curl": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "seated-leg-curl",
+"primary": [
+"hamstrings"
+],
+"secondary": []
+},
+"Side Plank": {
+"equipment": "body only",
+"frames": [
+1
+],
+"img": "side-bridge",
+"primary": [
+"abdominals"
+],
+"secondary": [
+"shoulders"
+]
+},
+"Single-Arm DB Press": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-one-arm-shoulder-press",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"triceps"
+]
+},
+"Single-Arm DB Row": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "one-arm-dumbbell-row",
+"primary": [
+"middle back"
+],
+"secondary": [
+"biceps",
+"lats",
+"shoulders"
+]
+},
+"Single-Arm Lat Pulldown": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "one-arm-lat-pulldown",
+"primary": [
+"lats"
+],
+"secondary": [
+"biceps",
+"middle back"
+]
+},
+"Single-Leg Balance": {
+"equipment": "other",
+"frames": [
+0
+],
+"img": "balance-board",
+"primary": [
+"calves"
+],
+"secondary": [
+"hamstrings",
+"quadriceps"
+]
+},
+"Single-Leg Calf Raise": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "calf-raise-on-a-dumbbell",
+"primary": [
+"calves"
+],
+"secondary": []
+},
+"Single-Leg Glute Bridge": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "single-leg-glute-bridge",
+"primary": [
+"glutes"
+],
+"secondary": [
+"hamstrings"
+]
+},
+"Sit-Ups": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "sit-up",
+"primary": [
+"abdominals"
+],
+"secondary": []
+},
+"Sled Push": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "sled-push",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"chest",
+"glutes",
+"hamstrings",
+"triceps"
+]
+},
+"Spanish Squat": {
+"equipment": "bands",
+"frames": [],
+"img": null,
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"glutes"
+]
+},
+"Spider Curl": {
+"equipment": "e-z curl bar",
+"frames": [
+0,
+1
+],
+"img": "spider-curl",
+"primary": [
+"biceps"
+],
+"secondary": []
+},
+"Stair Climber": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "stairmaster",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Stationary Bike": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "bicycling-stationary",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Stiff-Leg Deadlift": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "stiff-legged-barbell-deadlift",
+"primary": [
+"hamstrings"
+],
+"secondary": [
+"glutes",
+"lower back"
+]
+},
+"Straight-Arm Pulldown": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "straight-arm-pulldown",
+"primary": [
+"lats"
+],
+"secondary": []
+},
+"Sumo Deadlift": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "sumo-deadlift",
+"primary": [
+"hamstrings"
+],
+"secondary": [
+"adductors",
+"forearms",
+"glutes",
+"lower back",
+"middle back",
+"quadriceps",
+"traps"
+]
+},
+"Superman": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "superman",
+"primary": [
+"lower back"
+],
+"secondary": [
+"glutes",
+"hamstrings"
+]
+},
+"T-Bar Row": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "t-bar-row-with-handle",
+"primary": [
+"middle back"
+],
+"secondary": [
+"biceps",
+"lats"
+]
+},
+"Tibialis Raises": {
+"equipment": "machine",
+"frames": [
+0,
+1
+],
+"img": "smith-machine-reverse-calf-raises",
+"primary": [
+"calves"
+],
+"secondary": []
+},
+"Trap Bar Deadlift": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "trap-bar-deadlift",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"glutes",
+"hamstrings"
+]
+},
+"Tricep Kickback": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "tricep-dumbbell-kickback",
+"primary": [
+"triceps"
+],
+"secondary": []
+},
+"Tricep Pushdown": {
+"equipment": "cable",
+"frames": [
+0,
+1
+],
+"img": "triceps-pushdown-rope-attachment",
+"primary": [
+"triceps"
+],
+"secondary": []
+},
+"Upright Row": {
+"equipment": "barbell",
+"frames": [
+0,
+1
+],
+"img": "upright-barbell-row",
+"primary": [
+"shoulders"
+],
+"secondary": [
+"traps"
+]
+},
+"Walking Lunges": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "dumbbell-lunges",
+"primary": [
+"quadriceps"
+],
+"secondary": [
+"calves",
+"glutes",
+"hamstrings"
+]
+},
+"Weighted Pull-Ups": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "weighted-pull-ups",
+"primary": [
+"lats"
+],
+"secondary": [
+"biceps",
+"middle back"
+]
+},
+"World's Greatest Stretch": {
+"equipment": "body only",
+"frames": [
+0,
+1
+],
+"img": "world-s-greatest-stretch",
+"primary": [
+"hamstrings"
+],
+"secondary": [
+"calves",
+"glutes",
+"quadriceps"
+]
+},
+"Wrist Curls": {
+"equipment": "dumbbell",
+"frames": [
+0,
+1
+],
+"img": "palms-up-dumbbell-wrist-curl-over-a-bench",
+"primary": [
+"forearms"
+],
+"secondary": []
+},
+"Wrist Roller": {
+"equipment": "other",
+"frames": [
+0,
+1
+],
+"img": "wrist-roller",
+"primary": [
+"forearms"
+],
+"secondary": [
+"shoulders"
+]
+}
+}

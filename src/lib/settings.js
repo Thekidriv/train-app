@@ -4,6 +4,10 @@
 // per-date overrides, phase-change history, trial-status flags, dismissed
 // suggestions, and override-streak tracking for the suggestion engine.
 
+import { toISODate } from './dates'
+
+export { toISODate }
+
 const KEY = 'trainapp:settings:v1'
 const STATE_VERSION = 5
 
@@ -76,9 +80,23 @@ const DEFAULTS = {
 
 // ─── Read / write ──────────────────────────────────────────────
 
+// Parsing + migrating on every call adds up — a calendar render asks for
+// settings ~50 times. Keep the last result and reuse it while the stored
+// string is unchanged (which also covers writes from another tab).
+let cachedRaw = null
+let cachedSettings = null
+
 export function getSettings() {
+  let raw = null
+  try { raw = localStorage.getItem(KEY) } catch {}
+  if (cachedSettings && raw === cachedRaw) return cachedSettings
+  cachedRaw = raw
+  cachedSettings = parseSettings(raw)
+  return cachedSettings
+}
+
+function parseSettings(raw) {
   try {
-    const raw = localStorage.getItem(KEY)
     if (!raw) return cloneDefaults()
     let parsed = JSON.parse(raw)
 
@@ -301,14 +319,6 @@ export function workoutTypeForDate(date) {
 
 export function activePhase() {
   return getSettings().activePhase || 'original'
-}
-
-/** YYYY-MM-DD in local time. */
-export function toISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
 }
 
 // ─── Custom workouts / exercises ───────────────────────────────

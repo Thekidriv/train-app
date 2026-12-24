@@ -8,12 +8,16 @@ import {
   Calendar, ChevronRight, ChevronUp, RefreshCw, Pencil, AlertCircle, Heart, Activity, Zap,
 } from 'lucide-react'
 import { useSheetData } from '../../lib/useSheetData'
-import { toISODate, isConfigured, getSettings } from '../../lib/settings'
+import { isConfigured, getSettings } from '../../lib/settings'
+import { titleFor } from '../../lib/program'
+import { exerciseInfo, formatSet } from '../../lib/exercises'
+import { ExerciseThumb } from '../exercise/ExercisePhoto'
 import useAppStore from '../../store/useAppStore'
 
 export default function HistoryView() {
   const { rows, loading, error, refresh } = useSheetData()
   const openQuickLog = useAppStore(s => s.openQuickLog)
+  const openExercise = useAppStore(s => s.openExercise)
   const [expanded, setExpanded] = useState(null)
 
   const sessions = useMemo(() => groupByDate(rows), [rows])
@@ -65,7 +69,7 @@ export default function HistoryView() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto pb-24">
+    <div className="flex-1 overflow-y-auto pb-6">
       <div className="px-4 pt-5 pb-3 flex items-start justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-white">History</h1>
@@ -102,13 +106,22 @@ export default function HistoryView() {
                   >
                     <DatePill iso={session.iso} />
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-white text-sm">{session.workoutType}</span>
-                      </div>
+                      <div className="font-semibold text-white text-sm truncate">{titleFor(session.workoutType)}</div>
                       <p className="text-[11px] text-txt-muted mt-0.5">
-                        {session.totalSets} sets · {session.exerciseCount} exercises
-                        {session.topLifts && <> · {session.topLifts}</>}
+                        {session.totalSets} sets · {session.exerciseCount} exercise{session.exerciseCount !== 1 ? 's' : ''}
                       </p>
+                      {!isOpen && (
+                        <div className="flex gap-1 mt-2">
+                          {session.exercises.slice(0, 6).map(ex => (
+                            <ExerciseThumb key={ex.name} name={ex.name} size={30} className="!rounded-md" />
+                          ))}
+                          {session.exercises.length > 6 && (
+                            <span className="w-[30px] h-[30px] rounded-md bg-bg-2 text-[10px] text-txt-muted flex items-center justify-center">
+                              +{session.exercises.length - 6}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     {isOpen
                       ? <ChevronUp size={16} className="text-txt-muted flex-shrink-0" />
@@ -119,25 +132,19 @@ export default function HistoryView() {
                   {isOpen && (
                     <div className="border-t border-bg-3 px-3 py-3 space-y-3">
                       {session.exercises.map(ex => (
-                        <div key={ex.name}>
-                          <p className="text-[12px] font-bold text-accent-light mb-1.5">{ex.name}</p>
-                          <div className="space-y-1 pl-1">
-                            {ex.sets.map((st, i) => (
-                              <div key={i} className="flex items-baseline gap-3 text-[12px] tabular-nums">
-                                <span className="w-4 text-txt-muted">{st.set_num ?? i + 1}</span>
-                                <span className="font-semibold text-white">{fmtNum(st.weight_kg)}</span>
-                                <span className="text-txt-muted">kg ×</span>
-                                <span className="text-txt-secondary">{fmtNum(st.reps)}</span>
-                                {!isBlank(st.rpe) && (
-                                  <span className="text-txt-muted">RPE {fmtNum(st.rpe)}</span>
-                                )}
-                                {st.notes && (
-                                  <span className="text-txt-muted italic truncate">"{st.notes}"</span>
-                                )}
-                              </div>
-                            ))}
+                        <button
+                          key={ex.name}
+                          onClick={() => openExercise(ex.name)}
+                          className="w-full flex items-start gap-3 text-left"
+                        >
+                          <ExerciseThumb name={ex.name} size={40} />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold text-white truncate">{ex.name}</p>
+                            <p className="text-xs text-txt-secondary tabular-nums leading-relaxed">
+                              {ex.sets.map(st => formatSet(exerciseInfo(ex.name), st.weight_kg, st.reps)).join('  ·  ')}
+                            </p>
                           </div>
-                        </div>
+                        </button>
                       ))}
 
                       <button
@@ -211,9 +218,7 @@ function EmptyState({ icon, title, subtitle, action }) {
 function groupByDate(rows) {
   const byDate = {}
   for (const r of rows) {
-    if (!r.date) continue
-    const iso = toISODate(new Date(r.date))
-    ;(byDate[iso] ||= []).push(r)
+    ;(byDate[r.date] ||= []).push(r)
   }
   return Object.keys(byDate)
     .sort((a, b) => (a < b ? 1 : -1))
@@ -235,14 +240,12 @@ function groupByDate(rows) {
         ex.sets.sort((a, b) => (Number(a.set_num) || 0) - (Number(b.set_num) || 0))
       }
       const totalSets = list.length
-      const topLifts = orderedExercises.slice(0, 2).map(e => e.name).join(' · ')
       return {
         iso,
         workoutType,
         totalSets,
         exerciseCount: orderedExercises.length,
         exercises: orderedExercises,
-        topLifts,
       }
     })
 }
@@ -257,9 +260,3 @@ function firstNonBlank(arr) {
   return null
 }
 
-function isBlank(v) { return v == null || v === '' }
-function fmtNum(v) {
-  if (isBlank(v)) return '—'
-  const n = Number(v)
-  return Number.isNaN(n) ? String(v) : String(n)
-}

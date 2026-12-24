@@ -1,28 +1,36 @@
 // src/components/routines/RoutinesList.jsx
-// Phase-aware program catalog with custom-workout support. From the list
-// view you can add a brand-new custom workout. From a detail view you can
-// append custom exercises to any workout (builtin or custom) and delete
-// any custom additions. Builtin exercises cannot be deleted from the UI.
+// The Routines tab: your workouts, and the exercise library behind them.
+//
+//   Workouts   the active phase's program plus custom workouts; open one to
+//              see its exercises, add to it, or log it
+//   Exercises  every movement in the catalog — searchable, filterable by
+//              muscle, each opening its detail sheet
+//
+// Built-in workouts can be extended but not edited; custom ones can be
+// deleted. Deleting a workout never touches the log in the sheet.
 
 import React, { useMemo, useState } from 'react'
 import {
   ChevronRight, ArrowLeft, ClipboardList, Heart, Activity, Zap,
-  Plus, Trash2, X, Download,
+  Plus, Trash2, X, Download, Search, Play,
 } from 'lucide-react'
 import {
-  PROGRAM, WORKOUT_TYPES_ORIGINAL, WORKOUT_TYPES_RECOVERY,
-  workoutTypesInPhase, exercisesFor, titleFor, phaseFor, MUSCLE_GROUP_LIST,
-  EXERCISE_LIBRARY, findExerciseDef, muscleGroupFor,
+  PROGRAM, workoutTypesInPhase, exercisesFor, titleFor, phaseFor, MUSCLE_GROUP_LIST,
 } from '../../lib/program'
 import {
-  workoutTypeForDate, toISODate, activePhase, getTrialStatus,
+  exerciseInfo, libraryExercises, formatTarget, equipmentLabel, GROUP_COLOR,
+} from '../../lib/exercises'
+import {
+  workoutTypeForDate, activePhase, getTrialStatus,
   getCustomWorkouts, getCustomExercises,
   addCustomWorkout, addCustomExercise,
   deleteCustomWorkout, deleteCustomExercise,
 } from '../../lib/settings'
-import { useSheetData } from '../../lib/useSheetData'
+import { toISODate, todayISO, isoToDate } from '../../lib/dates'
+import { useSheetData, statsFor } from '../../lib/useSheetData'
 import { suggestNext } from '../../lib/suggest'
 import useAppStore from '../../store/useAppStore'
+import { ExerciseThumb } from '../exercise/ExercisePhoto'
 
 // ─── Rebuild preset ────────────────────────────────────────────
 // Stores exercise names only — sets/reps/weight come from the canonical
@@ -66,20 +74,27 @@ function buildPresetWorkout(day, phase) {
     duration: '~45 min',
     phase,
     exercises: day.exercises.map((exName, i) => {
-      const def = findExerciseDef(exName) || {
-        name: exName, sets: 3, reps: 10, weight: 0,
-        group: 'Accessory', category: 'accessory',
-        muscleGroup: muscleGroupFor(exName),
+      const info = exerciseInfo(exName)
+      return {
+        name: exName,
+        sets: info.sets, reps: info.reps, weight: info.weight,
+        group: i < MINIMUM_COUNT ? 'Main' : 'Accessory',
+        category: info.category,
+        muscleGroup: info.muscleGroup,
+        ...(info.unit ? { unit: info.unit } : {}),
+        ...(info.note ? { note: info.note } : {}),
+        minimum: i < MINIMUM_COUNT,
       }
-      return { ...def, minimum: i < MINIMUM_COUNT }
     }),
   }
 }
 
 export default function RoutinesList() {
+  const [tab, setTab] = useState('workouts')
   const [selected, setSelected] = useState(null)
   const [addingWorkout, setAddingWorkout] = useState(false)
   const [, forceTick] = useState(0)
+  const openExercise = useAppStore(s => s.openExercise)
   const phase = activePhase()
   const order = workoutTypesInPhase(phase).filter(t => t !== 'Rest')
   const customWorkouts = getCustomWorkouts()
@@ -110,81 +125,62 @@ export default function RoutinesList() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto pb-24">
-      <div className="px-4 pt-5 pb-3 flex items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-xl font-bold text-white">Routines</h1>
-            <PhasePill phase={phase} />
-          </div>
-          <p className="text-xs text-txt-secondary">
-            {phase === 'until-recovery'
-              ? 'Recovery phase — upper-body focus.'
-              : phase === 'strength-mobility'
-              ? 'Strength + Mobility — 4-day BW-focused.'
-              : 'Your standard 4-day program.'}
-          </p>
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="px-4 pt-5 pb-3 flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-bold text-white">Routines</h1>
+          <PhasePill phase={phase} />
         </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          <button
-            onClick={handleLoadPreset}
-            className="bg-bg-2 hover:bg-bg-3 border border-bg-3 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 flex items-center gap-1"
-          >
-            <Download size={13} /> Preset
-          </button>
-          <button
-            onClick={() => setAddingWorkout(true)}
-            className="bg-bg-2 hover:bg-bg-3 border border-bg-3 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 flex items-center gap-1"
-          >
-            <Plus size={13} /> New
-          </button>
+        <div className="flex gap-1 bg-bg-1 border border-bg-3 rounded-xl p-1 mt-3">
+          {[['workouts', 'Workouts'], ['exercises', 'Exercises']].map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setTab(key)}
+              className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                tab === key ? 'bg-accent text-white' : 'text-txt-secondary'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="px-4 space-y-2">
-        {order.map(key => {
-          const entry = PROGRAM[key] || customWorkouts[key]
-          if (!entry) return null
-          const isCustom = !PROGRAM[key]
-          const exCount = exercisesFor(key).length
-          return (
-            <div
-              key={key}
-              className="flex items-stretch gap-2"
+      {tab === 'exercises' ? (
+        <ExerciseLibrary onPick={(ex) => openExercise(ex.name)} className="flex-1 min-h-0 px-4" />
+      ) : (
+        <div className="flex-1 overflow-y-auto px-4 pb-6 space-y-3">
+          {order.map(key => {
+            const entry = PROGRAM[key] || customWorkouts[key]
+            if (!entry) return null
+            return (
+              <WorkoutCard
+                key={key}
+                workoutType={key}
+                entry={entry}
+                isCustom={!PROGRAM[key]}
+                onOpen={() => setSelected(key)}
+                onDelete={() => handleDeleteWorkout(key)}
+              />
+            )
+          })}
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              onClick={() => setAddingWorkout(true)}
+              className="bg-bg-1 border border-dashed border-bg-4 text-txt-secondary text-xs font-semibold rounded-xl py-3 flex items-center justify-center gap-1.5"
             >
-              <button
-                onClick={() => setSelected(key)}
-                className="flex-1 flex items-center gap-3 bg-bg-1 border border-bg-3 rounded-2xl px-4 py-3.5 text-left hover:border-accent/60"
-              >
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${badge(key)}`}>
-                  <span className="text-xs font-bold">{shortLabel(key)}</span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="font-semibold text-white text-[15px] leading-tight truncate">{entry.title}</p>
-                    {isCustom && (
-                      <span className="bg-accent/15 border border-accent/40 text-accent-light px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Custom</span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-txt-muted mt-0.5">
-                    {exCount} exercises · {entry.duration || '~45 min'}
-                  </p>
-                </div>
-                <ChevronRight size={16} className="text-txt-muted flex-shrink-0" />
-              </button>
-              {isCustom && (
-                <button
-                  onClick={() => handleDeleteWorkout(key)}
-                  className="px-2 bg-bg-1 border border-bg-3 rounded-2xl text-txt-muted hover:text-danger hover:border-danger/50 flex items-center"
-                  aria-label="Delete custom workout"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </div>
-          )
-        })}
-      </div>
+              <Plus size={14} /> New workout
+            </button>
+            <button
+              onClick={handleLoadPreset}
+              className="bg-bg-1 border border-dashed border-bg-4 text-txt-secondary text-xs font-semibold rounded-xl py-3 flex items-center justify-center gap-1.5"
+            >
+              <Download size={14} /> Load Rebuild preset
+            </button>
+          </div>
+        </div>
+      )}
 
       {addingWorkout && (
         <NewWorkoutModal
@@ -201,33 +197,85 @@ export default function RoutinesList() {
   )
 }
 
+// ─── Workout card ──────────────────────────────────────────────
+
+function WorkoutCard({ workoutType, entry, isCustom, onOpen, onDelete }) {
+  const exercises = exercisesFor(workoutType)
+  const cover = exercises.slice(0, 5)
+  const groups = [...new Set(exercises.map(e => e.muscleGroup))].slice(0, 4)
+
+  return (
+    <div className="bg-bg-1 border border-bg-3 rounded-2xl overflow-hidden">
+      <button onClick={onOpen} className="w-full text-left">
+        {cover.length > 0 && (
+          <div className="relative flex h-[76px]">
+            {cover.map((ex, i) => (
+              <div key={ex.name + i} className="flex-1 min-w-0 border-r border-bg-1 last:border-0">
+                <ExerciseThumb name={ex.name} size={76} className="!w-full !rounded-none" />
+              </div>
+            ))}
+            <div className="absolute inset-0 bg-gradient-to-t from-bg-1 via-transparent to-transparent" />
+          </div>
+        )}
+        <div className="flex items-center gap-3 px-4 py-3">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="font-semibold text-white text-[15px] leading-tight truncate">{entry.title || workoutType}</p>
+              {isCustom && (
+                <span className="bg-accent/15 text-accent-light px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Custom</span>
+              )}
+            </div>
+            <p className="text-[11px] text-txt-muted mt-1">
+              {exercises.length} exercise{exercises.length !== 1 ? 's' : ''} · {entry.duration || '~45 min'}
+            </p>
+            {groups.length > 0 && (
+              <div className="flex flex-wrap gap-x-2.5 gap-y-1 mt-1.5">
+                {groups.map(g => (
+                  <span key={g} className="flex items-center gap-1 text-[10px] text-txt-secondary">
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: GROUP_COLOR[g] || GROUP_COLOR.Other }} />
+                    {g}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <ChevronRight size={16} className="text-txt-muted flex-shrink-0" />
+        </div>
+      </button>
+      {isCustom && (
+        <button
+          onClick={onDelete}
+          className="w-full border-t border-bg-3 text-[11px] text-txt-muted hover:text-danger py-2 flex items-center justify-center gap-1"
+        >
+          <Trash2 size={12} /> Delete workout
+        </button>
+      )}
+    </div>
+  )
+}
+
 // ─── Detail ─────────────────────────────────────────────────────
 
 function RoutineDetail({ workoutType, onBack }) {
   const [, forceTick] = useState(0)
   const [adding, setAdding] = useState(false)
   const openQuickLog = useAppStore(s => s.openQuickLog)
+  const startGuidedSession = useAppStore(s => s.startGuidedSession)
+  const openExercise = useAppStore(s => s.openExercise)
   const { rows } = useSheetData()
   const phase = phaseFor(workoutType) || activePhase()
 
-  const allExercises = exercisesFor(workoutType)
   const customNames = new Set([
     ...((getCustomWorkouts()[workoutType]?.exercises) || []).map(e => e.name),
     ...((getCustomExercises()[workoutType]) || []).map(e => e.name),
   ])
-
-  const visibleExercises = useMemo(() => {
-    return allExercises.filter(ex => {
-      const t = getTrialStatus(phase, ex.name)
-      return !t || t.status !== 'removed'
-    })
-  }, [allExercises, phase])
+  const exercises = exercisesFor(workoutType)
+    .filter(ex => getTrialStatus(phase, ex.name)?.status !== 'removed')
 
   const groups = {}
-  for (const ex of visibleExercises) (groups[ex.group || 'Custom'] ||= []).push(ex)
+  for (const ex of exercises) (groups[ex.group || 'Custom'] ||= []).push(ex)
 
   const nextISO = findNextScheduledDate(workoutType)
-  const builtinTitle = PROGRAM[workoutType]?.title || titleFor(workoutType)
   const duration = PROGRAM[workoutType]?.duration || getCustomWorkouts()[workoutType]?.duration || '~45 min'
 
   const handleDelete = (exerciseName) => {
@@ -238,31 +286,31 @@ function RoutineDetail({ workoutType, onBack }) {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="flex items-center gap-2 px-4 py-2.5 bg-bg-1 border-b border-bg-3 flex-shrink-0">
-        <button onClick={onBack} className="p-1 -ml-1 text-txt-secondary hover:text-white" aria-label="Back">
+      <div className="flex items-center gap-2 px-3 py-2 bg-bg-1 border-b border-bg-3 flex-shrink-0">
+        <button onClick={onBack} className="p-2 -ml-1 text-txt-secondary hover:text-white" aria-label="Back">
           <ArrowLeft size={20} />
         </button>
         <div className="flex-1 min-w-0">
-          <div className="text-[10px] text-txt-muted uppercase tracking-wider">{workoutType}</div>
-          <div className="text-white font-bold text-sm truncate">{builtinTitle}</div>
+          <div className="text-white font-bold text-sm truncate">{titleFor(workoutType)}</div>
+          <div className="text-[11px] text-txt-muted">{exercises.length} exercises · {duration}</div>
         </div>
-        <div className="text-[11px] text-txt-muted whitespace-nowrap">{duration}</div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        {Object.entries(groups).map(([groupName, exes]) => (
+        {Object.entries(groups).map(([groupName, list]) => (
           <div key={groupName}>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-accent-light px-2 mb-1.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-accent-light px-1 mb-1.5">
               {groupName}
             </div>
             <div className="space-y-1.5">
-              {exes.map((ex, i) => (
+              {list.map((ex, i) => (
                 <ExerciseRow
                   key={ex.name + i}
                   ex={ex}
                   rows={rows}
                   phase={phase}
                   isCustom={customNames.has(ex.name)}
+                  onOpen={() => openExercise(ex.name)}
                   onDelete={() => handleDelete(ex.name)}
                 />
               ))}
@@ -272,27 +320,31 @@ function RoutineDetail({ workoutType, onBack }) {
 
         <button
           onClick={() => setAdding(true)}
-          className="w-full text-[12px] text-txt-secondary hover:text-white border border-dashed border-bg-3 hover:border-accent/60 rounded-md py-2 flex items-center justify-center gap-1 mt-2"
+          className="w-full text-xs text-txt-secondary border border-dashed border-bg-4 rounded-xl py-3 flex items-center justify-center gap-1.5"
         >
-          <Plus size={13} /> Add exercise to this workout
+          <Plus size={14} /> Add exercise
         </button>
-
-        <div className="h-2" />
       </div>
 
-      <div className="flex-shrink-0 px-3 py-3 bg-bg-1 border-t border-bg-3">
+      <div className="flex-shrink-0 px-3 py-3 bg-bg-1 border-t border-bg-3 flex gap-2">
         <button
           onClick={() => openQuickLog(nextISO)}
-          className="w-full bg-accent hover:bg-accent-dark text-white font-semibold rounded-xl py-3 flex items-center justify-center gap-2"
+          className="flex-1 bg-bg-2 border border-bg-3 text-white font-semibold text-sm rounded-2xl py-3.5 flex items-center justify-center gap-2"
         >
-          <ClipboardList size={18} />
-          Quick Log {prettyDate(nextISO)}
+          <ClipboardList size={16} /> Quick log
+        </button>
+        <button
+          onClick={() => startGuidedSession(nextISO)}
+          className="flex-[1.4] bg-accent active:bg-accent-dark text-white font-bold text-sm rounded-2xl py-3.5 flex items-center justify-center gap-2"
+        >
+          <Play size={16} /> Start {prettyDate(nextISO)}
         </button>
       </div>
 
       {adding && (
-        <NewExerciseModal
+        <AddExerciseModal
           existingGroups={Object.keys(groups)}
+          taken={new Set(exercises.map(e => e.name))}
           onCancel={() => setAdding(false)}
           onSave={(ex) => {
             addCustomExercise(workoutType, ex)
@@ -305,49 +357,135 @@ function RoutineDetail({ workoutType, onBack }) {
   )
 }
 
-function ExerciseRow({ ex, rows, phase, isCustom, onDelete }) {
-  const target = `${ex.sets}×${ex.reps || '—'}${ex.weight ? ` @ ${ex.weight}kg` : ''}`
+function ExerciseRow({ ex, rows, phase, isCustom, onOpen, onDelete }) {
   const trial = getTrialStatus(phase, ex.name)
   const suggestion = useMemo(() => suggestNext(ex, rows), [ex, rows])
-  const hasHistory = !!suggestion && !suggestion.coldStart
+  const isTrial = trial?.status === 'pending' || (ex.trial && !trial)
 
   return (
-    <div className="bg-bg-1 border border-bg-3 rounded-xl px-3 py-2.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <span className="text-white font-semibold text-sm leading-tight truncate">{ex.name}</span>
-          {ex.minimum && (
-            <span className="bg-warn/15 border border-warn/40 text-warn px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Min</span>
-          )}
-          {isCustom && (
-            <span className="bg-accent/15 border border-accent/40 text-accent-light px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Custom</span>
-          )}
-          {trial?.status === 'pending' || (ex.trial && !trial) ? (
-            <span className="bg-warn/15 border border-warn/40 text-warn px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Trial</span>
-          ) : trial?.status === 'cleared' ? (
-            <span className="bg-success/15 border border-success/40 text-success px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">Cleared</span>
+    <div className="flex items-stretch bg-bg-1 border border-bg-3 rounded-xl overflow-hidden">
+      <button onClick={onOpen} className="flex-1 min-w-0 flex items-center gap-3 p-2.5 text-left">
+        <ExerciseThumb name={ex.name} size={52} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-white font-semibold text-sm leading-tight truncate">{ex.name}</span>
+            {ex.minimum && <Tag tone="warn">Min</Tag>}
+            {isTrial && <Tag tone="warn">Trial</Tag>}
+            {trial?.status === 'cleared' && <Tag tone="success">Cleared</Tag>}
+          </div>
+          <div className="text-xs text-txt-secondary tabular-nums mt-0.5">{formatTarget(ex)}</div>
+          {!suggestion.coldStart ? (
+            <div className="text-[11px] text-accent-light mt-0.5 truncate">Next: {suggestion.headline}</div>
+          ) : ex.note ? (
+            <div className="text-[11px] text-txt-muted mt-0.5 truncate">{ex.note}</div>
           ) : null}
         </div>
-        <span className="text-[11px] text-txt-secondary font-mono tabular-nums whitespace-nowrap">{target}</span>
-        {isCustom && (
-          <button
-            onClick={onDelete}
-            className="text-txt-muted hover:text-danger -mr-1"
-            aria-label="Delete custom exercise"
-          >
-            <Trash2 size={13} />
-          </button>
-        )}
-      </div>
-      {ex.note && (
-        <div className="text-[11px] text-txt-muted italic mt-1 leading-snug">{ex.note}</div>
-      )}
-      {hasHistory && (
-        <div className="text-[11px] text-accent-light mt-1 leading-snug">
-          → Next: {suggestion.headline}
-        </div>
+      </button>
+      {isCustom && (
+        <button onClick={onDelete} className="px-3 text-txt-muted hover:text-danger border-l border-bg-3" aria-label={`Remove ${ex.name}`}>
+          <Trash2 size={14} />
+        </button>
       )}
     </div>
+  )
+}
+
+function Tag({ tone, children }) {
+  const cls = tone === 'success' ? 'bg-success/15 text-success' : 'bg-warn/15 text-warn'
+  return <span className={`${cls} px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider flex-shrink-0`}>{children}</span>
+}
+
+// ─── Exercise library ──────────────────────────────────────────
+
+/** Searchable, muscle-filterable list of every catalog exercise. */
+function ExerciseLibrary({ onPick, taken, className = '' }) {
+  const { rows } = useSheetData()
+  const [query, setQuery] = useState('')
+  const [group, setGroup] = useState(null)
+  const all = useMemo(() => libraryExercises().slice().sort((a, b) => a.name.localeCompare(b.name)), [])
+
+  const q = query.trim().toLowerCase()
+  const list = all.filter(ex =>
+    (!group || ex.muscleGroup === group) &&
+    (!q || ex.name.toLowerCase().includes(q) || ex.equipment.includes(q) || ex.muscleGroup.toLowerCase().includes(q))
+  )
+
+  return (
+    <div className={`flex flex-col ${className}`}>
+      <div className="flex items-center gap-2 bg-bg-2 border border-bg-3 rounded-xl px-3 h-11 flex-shrink-0">
+        <Search size={16} className="text-txt-muted flex-shrink-0" />
+        <input
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder={`Search ${all.length} exercises`}
+          aria-label="Search exercises"
+          className="flex-1 min-w-0 bg-transparent text-base text-white placeholder-txt-muted focus:outline-none"
+        />
+        {query && (
+          <button onClick={() => setQuery('')} className="text-txt-muted p-1" aria-label="Clear search"><X size={15} /></button>
+        )}
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto py-2.5 flex-shrink-0 [scrollbar-width:none]">
+        <FilterChip active={!group} onClick={() => setGroup(null)}>All</FilterChip>
+        {MUSCLE_GROUP_LIST.map(g => (
+          <FilterChip key={g} active={group === g} color={GROUP_COLOR[g]} onClick={() => setGroup(group === g ? null : g)}>
+            {g}
+          </FilterChip>
+        ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto space-y-1.5 pb-6 min-h-0">
+        {list.map(ex => {
+          const stats = statsFor(rows, ex.name)
+          const added = taken?.has(ex.name)
+          return (
+            <button
+              key={ex.name}
+              onClick={() => onPick(ex)}
+              disabled={added}
+              className="w-full flex items-center gap-3 bg-bg-1 border border-bg-3 rounded-xl p-2 text-left disabled:opacity-40"
+            >
+              <ExerciseThumb name={ex.name} size={52} />
+              <div className="flex-1 min-w-0">
+                <div className="text-white font-semibold text-sm truncate">{ex.name}</div>
+                <div className="flex items-center gap-1.5 text-[11px] text-txt-muted mt-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: GROUP_COLOR[ex.muscleGroup] }} />
+                  {ex.muscleGroup} · {equipmentLabel(ex.equipment)}
+                </div>
+              </div>
+              {added ? (
+                <span className="text-[11px] text-txt-muted pr-1">Added</span>
+              ) : stats ? (
+                <span className="text-[11px] text-txt-secondary tabular-nums pr-1 text-right">
+                  {stats.sessions}×<br /><span className="text-txt-muted">logged</span>
+                </span>
+              ) : null}
+            </button>
+          )
+        })}
+        {!list.length && (
+          <p className="text-center text-sm text-txt-muted py-10">
+            No exercise matches{q ? ` "${query.trim()}"` : ''}{group ? ` in ${group}` : ''}.
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function FilterChip({ active, color, onClick, children }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={`flex-shrink-0 flex items-center gap-1.5 text-xs font-semibold rounded-full px-3 h-8 border ${
+        active ? 'bg-white text-black border-white' : 'bg-bg-1 text-txt-secondary border-bg-3'
+      }`}
+    >
+      {color && <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />}
+      {children}
+    </button>
   )
 }
 
@@ -400,10 +538,10 @@ function NewWorkoutModal({ defaultPhase, onCancel, onSave }) {
   )
 }
 
-// ─── New Exercise modal ────────────────────────────────────────
+// ─── Add Exercise modal ────────────────────────────────────────
 
-function NewExerciseModal({ existingGroups, onCancel, onSave }) {
-  // 'library' = tap a preset to prefill; 'custom' = type your own.
+function AddExerciseModal({ existingGroups, taken, onCancel, onSave }) {
+  // 'library' = pick from the catalog; 'form' = review the numbers or type your own.
   const [mode, setMode] = useState('library')
   const [name, setName] = useState('')
   const [sets, setSets] = useState('3')
@@ -413,17 +551,18 @@ function NewExerciseModal({ existingGroups, onCancel, onSave }) {
   const [category, setCategory] = useState('accessory')
   const [muscleGroup, setMuscleGroup] = useState('Chest')
   const [note, setNote] = useState('')
+  const [unit, setUnit] = useState(null)
 
-  const pickFromLibrary = (ex) => {
+  const pick = (ex) => {
     setName(ex.name)
     setSets(String(ex.sets))
     setReps(String(ex.reps))
     setWeight(ex.weight ? String(ex.weight) : '')
-    // Keep the user's destination group; only overwrite if it's the default.
     setCategory(ex.category)
     setMuscleGroup(ex.muscleGroup)
     setNote(ex.note || '')
-    setMode('custom')
+    setUnit(ex.unit || null)
+    setMode('form')
   }
 
   const submit = () => {
@@ -433,66 +572,71 @@ function NewExerciseModal({ existingGroups, onCancel, onSave }) {
       name: trimmed,
       sets: Number(sets) || 3,
       reps: Number(reps) || 0,
-      weight: weight === '' ? 0 : Number(weight) || 0,
+      weight: Number(weight) || 0,
       group: group.trim() || 'Custom',
       category,
       muscleGroup,
+      ...(unit && category === 'time' ? { unit } : {}),
       note: note.trim(),
     })
   }
 
   return (
-    <ModalShell title="Add Exercise" onCancel={onCancel}>
+    <ModalShell title="Add exercise" onCancel={onCancel}>
       <div className="flex gap-1 bg-bg-2 border border-bg-3 rounded-lg p-1 -mt-1">
-        <button
-          type="button"
-          onClick={() => setMode('library')}
-          className={`flex-1 text-xs font-semibold rounded-md py-1.5 transition-colors ${mode === 'library' ? 'bg-accent text-white' : 'text-txt-secondary hover:text-white'}`}
-        >
-          From library
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('custom')}
-          className={`flex-1 text-xs font-semibold rounded-md py-1.5 transition-colors ${mode === 'custom' ? 'bg-accent text-white' : 'text-txt-secondary hover:text-white'}`}
-        >
-          Custom
-        </button>
+        {[['library', 'From library'], ['form', 'Custom']].map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setMode(key)}
+            className={`flex-1 text-xs font-semibold rounded-md py-2 transition-colors ${mode === key ? 'bg-accent text-white' : 'text-txt-secondary'}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {mode === 'library' ? (
-        <LibraryPicker onPick={pickFromLibrary} />
+        <ExerciseLibrary onPick={pick} taken={taken} className="h-[60vh]" />
       ) : (
         <>
+          {name.trim() && (
+            <div className="flex items-center gap-3">
+              <ExerciseThumb name={name.trim()} size={52} />
+              <p className="text-[11px] text-txt-muted leading-snug">
+                {exerciseInfo(name.trim()).img
+                  ? 'Photo and history are matched by name.'
+                  : 'No photo for this name — it gets a colour tile. History is still tracked by name.'}
+              </p>
+            </div>
+          )}
           <Field label="Exercise name">
             <input value={name} onChange={e => setName(e.target.value)}
                    placeholder="e.g. Cable Pull-Through"
-                   className="modal-input" autoFocus />
+                   className="modal-input" />
           </Field>
           <div className="grid grid-cols-3 gap-2">
             <Field label="Sets"><input value={sets} onChange={e => setSets(e.target.value)} inputMode="numeric" className="modal-input text-center" /></Field>
-            <Field label="Reps"><input value={reps} onChange={e => setReps(e.target.value)} inputMode="numeric" className="modal-input text-center" /></Field>
+            <Field label={category === 'time' ? 'Seconds' : 'Reps'}><input value={reps} onChange={e => setReps(e.target.value)} inputMode="numeric" className="modal-input text-center" /></Field>
             <Field label="Weight kg"><input value={weight} onChange={e => setWeight(e.target.value)} inputMode="decimal" placeholder="0" className="modal-input text-center" /></Field>
           </div>
-          <Field label="Group label (e.g. 'Main', 'Superset A')">
+          <Field label="Section (e.g. Main, Superset A)">
             <input value={group} onChange={e => setGroup(e.target.value)} className="modal-input" />
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Category">
+            <Field label="Progression">
               <select value={category} onChange={e => setCategory(e.target.value)} className="modal-input">
                 <option value="main">Main lift</option>
                 <option value="weighted-bw">Weighted bodyweight</option>
                 <option value="accessory">Accessory</option>
                 <option value="rehab">Rehab</option>
-                <option value="amrap">AMRAP / Max reps</option>
-                <option value="time">Time hold</option>
+                <option value="amrap">Max reps</option>
+                <option value="time">Timed hold</option>
               </select>
             </Field>
             <Field label="Muscle group">
               <select value={muscleGroup} onChange={e => setMuscleGroup(e.target.value)} className="modal-input">
-                {MUSCLE_GROUP_LIST.map(m => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
+                {MUSCLE_GROUP_LIST.map(m => <option key={m} value={m}>{m}</option>)}
               </select>
             </Field>
           </div>
@@ -501,76 +645,10 @@ function NewExerciseModal({ existingGroups, onCancel, onSave }) {
                    placeholder="Coaching cue, tempo, etc."
                    className="modal-input" />
           </Field>
+          <ModalActions onCancel={onCancel} onSubmit={submit} disabled={!name.trim()} submitLabel="Add to workout" />
         </>
       )}
-
-      {mode === 'custom' && (
-        <ModalActions onCancel={onCancel} onSubmit={submit} disabled={!name.trim()} submitLabel="Add" />
-      )}
     </ModalShell>
-  )
-}
-
-function LibraryPicker({ onPick }) {
-  // Two-level grouping: section → group → exercises.
-  const sectioned = useMemo(() => {
-    const out = {}
-    for (const ex of EXERCISE_LIBRARY) {
-      const section = ex.section || 'Other'
-      const group = ex.group || 'Other'
-      ;((out[section] ||= {})[group] ||= []).push(ex)
-    }
-    return out
-  }, [])
-
-  const itemTarget = (ex) => {
-    if (ex.category === 'time') return 'time'
-    if (ex.category === 'amrap') return 'AMRAP'
-    return `${ex.sets}×${ex.reps || '—'}${ex.weight ? ` @ ${ex.weight}kg` : ''}`
-  }
-
-  return (
-    <div className="space-y-4 -mx-1">
-      <p className="text-[11px] text-txt-muted px-1 leading-snug">
-        Tap any movement to prefill the form. Names match the built-in program — your PR history is shared automatically.
-      </p>
-      {Object.entries(sectioned).map(([sectionName, groups]) => (
-        <div key={sectionName}>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-white bg-bg-3/60 px-2 py-1 rounded mb-2">
-            {sectionName}
-          </div>
-          <div className="space-y-3 pl-1">
-            {Object.entries(groups).map(([groupName, items]) => (
-              <div key={groupName}>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-accent-light px-1 mb-1.5">
-                  {groupName}
-                </div>
-                <div className="space-y-1">
-                  {items.map(ex => (
-                    <button
-                      key={ex.name}
-                      type="button"
-                      onClick={() => onPick(ex)}
-                      className="w-full text-left bg-bg-1 border border-bg-3 hover:border-accent/60 rounded-lg px-3 py-2"
-                    >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-white font-semibold text-sm leading-tight">{ex.name}</span>
-                        <span className="text-[10px] text-txt-muted font-mono whitespace-nowrap">
-                          {itemTarget(ex)}
-                        </span>
-                      </div>
-                      {ex.note && (
-                        <div className="text-[11px] text-txt-muted italic mt-0.5 leading-snug">{ex.note}</div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
   )
 }
 
@@ -643,30 +721,6 @@ function PhasePill({ phase }) {
   )
 }
 
-function shortLabel(key) {
-  if (/upper a.*until/i.test(key)) return 'UA·R'
-  if (/upper b.*until/i.test(key)) return 'UB·R'
-  if (/recovery.*core a/i.test(key)) return 'R+A'
-  if (/recovery.*core b/i.test(key)) return 'R+B'
-  if (/calisthenics push/i.test(key)) return 'CAL·P'
-  if (/calisthenics pull/i.test(key)) return 'CAL·B'
-  if (/pull \+ posterior/i.test(key)) return 'PUL'
-  if (/push \+ pyramid/i.test(key)) return 'PYR'
-  if (/run \+ mobility/i.test(key)) return 'RUN'
-  if (/full-body stamina/i.test(key)) return 'STA'
-  return key.split(/\s+/).filter(w => /^[A-Za-z0-9]/.test(w)).map(w => w[0]).join('').toUpperCase().slice(0, 4)
-}
-
-function badge(key) {
-  const k = key.toLowerCase()
-  if (k.startsWith('calisthenics')) return 'bg-accent-light/15 text-accent-light'
-  if (k.startsWith('upper')) return 'bg-accent/15 text-accent-light'
-  if (k.startsWith('lower')) return 'bg-success/15 text-success'
-  if (k.startsWith('recovery')) return 'bg-warn/15 text-warn'
-  if (/^(pull|push|run|full-body) /.test(k)) return 'bg-success/15 text-success'
-  return 'bg-bg-2 text-txt-secondary'
-}
-
 function findNextScheduledDate(workoutType) {
   const now = new Date()
   for (let i = 0; i < 14; i++) {
@@ -677,11 +731,8 @@ function findNextScheduledDate(workoutType) {
 }
 
 function prettyDate(iso) {
-  const [y, m, d] = iso.split('-').map(Number)
-  const date = new Date(y, m - 1, d)
-  const today = new Date(); today.setHours(0,0,0,0)
-  const target = new Date(date); target.setHours(0,0,0,0)
-  const diffDays = Math.round((target - today) / 86_400_000)
+  const date = isoToDate(iso)
+  const diffDays = Math.round((date - isoToDate(todayISO())) / 86_400_000)
   if (diffDays === 0) return 'today'
   if (diffDays === 1) return 'tomorrow'
   if (diffDays > 1 && diffDays < 7) return date.toLocaleDateString(undefined, { weekday: 'long' })

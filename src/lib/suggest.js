@@ -19,12 +19,13 @@
 // User-recalibrated weights override program defaults (set via the
 // recalibrate prompt after 3 consecutive overrides).
 
-import { toISODate, getSettings } from './settings'
+import { getSettings } from './settings'
+import { historyFor } from './useSheetData'
 
 const N_LOOKBACK = 3
 
 export function suggestNext(exercise, rows) {
-  const sessions = lastNSessions(rows, exercise.name, N_LOOKBACK)
+  const sessions = historyFor(rows, exercise.name).slice(-N_LOOKBACK)
   const recal = getSettings().recalibratedWeights[exercise.name]
   const baseWeight = recal?.weight ?? exercise.weight ?? 0
 
@@ -78,7 +79,7 @@ function suggestMain(ex, sessions, last, allClean, avgRpe, topW, plateau) {
   if (sessions.length >= 2) {
     const prev = sessions[sessions.length - 2]
     if (!sessionClean(prev.sets, ex.reps) && !allClean) {
-      const deload = round2_5(topW - 5)
+      const deload = Math.max(0, round2_5(topW - 5))
       return msg({
         exercise: ex,
         weight: deload,
@@ -147,7 +148,7 @@ function suggestAccessory(ex, last, topW, topR, plateau) {
   if (plateau) {
     return msg({
       exercise: ex,
-      weight: topW,
+      weight: topW + 1,
       reps: ex.reps,
       reason: '3+ sessions identical — try +1kg with focus on form.',
       headline: `${topW + 1}kg × ${ex.sets}×${ex.reps} (plateau — small bump)`,
@@ -222,22 +223,6 @@ function cold(ex, weight) {
 }
 
 // ─── Helpers ───────────────────────────────────────────────────
-
-function lastNSessions(rows, exerciseName, n) {
-  const matches = (rows || []).filter(r => r.exercise === exerciseName && r.date)
-  if (!matches.length) return []
-  const byDate = {}
-  for (const r of matches) {
-    const iso = toISODate(new Date(r.date))
-    if (!byDate[iso]) byDate[iso] = []
-    byDate[iso].push(r)
-  }
-  const isos = Object.keys(byDate).sort()
-  return isos.slice(-n).map(iso => ({
-    iso,
-    sets: byDate[iso].sort((a, b) => (Number(a.set_num) || 0) - (Number(b.set_num) || 0)),
-  }))
-}
 
 function topWeight(sets) {
   let m = 0
