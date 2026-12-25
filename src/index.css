@@ -12,13 +12,22 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-input, textarea {
+input, textarea, select {
   font-family: inherit;
+  /* iOS Safari auto-zooms when a focused input renders below 16px. Forcing
+     16px across every form control eliminates the jump-to-zoom on tap. */
+  font-size: 16px;
 }
 
 ::-webkit-scrollbar { width: 3px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #303030; border-radius: 2px; }
 
-.drag-handle { cursor: grab; touch-action: none; }
-.drag-handle:active { cursor: grabbing; }
+/* Keep content clear of the notch and the home indicator when installed. */
+.pt-safe { padding-top: env(safe-area-inset-top); box-sizing: content-box; }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+
+/* Behave like an app, not a page: no rubber-banding the whole view, no
+   double-tap zoom or tap flash on controls, no accidental text selection. */
+html, body { overscroll-behavior: none; }
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }

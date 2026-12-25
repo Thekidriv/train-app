@@ -1,99 +1,183 @@
 // src/lib/useSheetData.js
-// React hook that fetches all sheet rows and keeps an in-memory cache.
-// Re-fetches on demand, on focus, and when settings change.
+// The training log, as every screen sees it.
+//
+// One shared store holds the rows fetched from the sheet. `useSheetData`
+// returns them merged with whatever is still waiting in the outbox, so a set
+// is visible the instant it's logged and the app keeps working offline. The
+// last fetch is kept in localStorage and shown immediately on launch while a
+// fresh copy loads behind it.
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { fetchRows } from './sheets'
-import { isConfigured, toISODate } from './settings'
+import { isConfigured } from './settings'
 import { dedupeRows } from './dedupe'
+import { dayOf } from './dates'
+import * as outbox from './outbox'
 
-const CACHE_KEY = 'trainapp:sheet-cache:v3' // bumped to force fresh fetch after Apps Script upsert upgrade
-const CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
+const CACHE_KEY = 'trainapp:sheet-cache:v3'
+const FRESH_MS = 5 * 60 * 1000   // don't refetch more often than this unless asked
+
+let store = { rows: [], fetchedAt: 0, loading: false, error: null }
+const listeners = new Set()
+let inflight = null
+
+function set(patch) {
+  store = { ...store, ...patch }
+  listeners.forEach(fn => fn())
+}
+
+/** Sheet rows → one row per set, `date` normalised to YYYY-MM-DD. */
+function normalise(raw) {
+  const rows = []
+  for (const r of raw || []) {
+    const date = dayOf(r.date)
+    if (!date || !r.exercise) continue
+    rows.push(r.date === date ? r : { ...r, date })
+  }
+  return dedupeRows(rows)
+}
 
 function readCache() {
   try {
-    // Clean up older cache keys (held duplicates from append-only era).
-    try { localStorage.removeItem('trainapp:sheet-cache:v1') } catch {}
-    try { localStorage.removeItem('trainapp:sheet-cache:v2') } catch {}
-    const raw = localStorage.getItem(CACHE_KEY)
-    if (!raw) return null
-    const { rows, fetchedAt } = JSON.parse(raw)
-    if (Date.now() - fetchedAt > CACHE_TTL_MS) return null
-    return rows
-  } catch { return null }
-}
-
-function writeCache(rows) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, fetchedAt: Date.now() }))
+    const { rows, fetchedAt } = JSON.parse(localStorage.getItem(CACHE_KEY)) || {}
+    if (Array.isArray(rows)) store = { ...store, rows: normalise(rows), fetchedAt: fetchedAt || 0 }
   } catch {}
 }
 
-export function useSheetData() {
-  const [rows, setRows] = useState(() => readCache() || [])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-
-  const refresh = useCallback(async () => {
-    if (!isConfigured()) {
-      setError(new Error('not-configured'))
-      return
-    }
-    setLoading(true)
-    setError(null)
-    try {
-      const raw = await fetchRows()
-      // Collapse legacy duplicates from earlier append-only saves so every
-      // screen sees one row per (date, workout_type, exercise, set_num).
-      const r = dedupeRows(raw)
-      setRows(r)
-      writeCache(r)
-    } catch (e) {
-      setError(e)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  // Initial fetch + refresh on settings change + on tab focus
-  useEffect(() => {
-    refresh()
-    const onSettings = () => refresh()
-    const onFocus = () => refresh()
-    window.addEventListener('settings-changed', onSettings)
-    window.addEventListener('focus', onFocus)
-    return () => {
-      window.removeEventListener('settings-changed', onSettings)
-      window.removeEventListener('focus', onFocus)
-    }
-  }, [refresh])
-
-  return { rows, loading, error, refresh }
+function writeCache() {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ rows: store.rows, fetchedAt: store.fetchedAt }))
+  } catch {}
 }
 
-// ─── Derived views ──────────────────────────────────────────────────
-
-/** Map of 'YYYY-MM-DD' → array of rows logged that day. */
-export function rowsByDate(rows) {
-  const m = {}
-  for (const r of rows) {
-    if (!r.date) continue
-    const iso = toISODate(new Date(r.date))
-    if (!m[iso]) m[iso] = []
-    m[iso].push(r)
+/** Fetch from the sheet. Without `force`, a recent fetch is reused. */
+export function refresh(force = true) {
+  if (!isConfigured()) {
+    set({ error: new Error('not-configured') })
+    return Promise.resolve()
   }
-  return m
+  if (inflight) return inflight
+  if (!force && store.fetchedAt && Date.now() - store.fetchedAt < FRESH_MS) return Promise.resolve()
+
+  set({ loading: true, error: null })
+  inflight = fetchRows()
+    .then(raw => {
+      set({ rows: normalise(raw), fetchedAt: Date.now(), loading: false })
+      writeCache()
+    })
+    .catch(error => set({ loading: false, error }))
+    .finally(() => { inflight = null })
+  return inflight
 }
 
-/** Most recent logged session for a given workout_type, or null. */
-export function lastSessionForType(rows, workoutType) {
-  const matches = rows
-    .filter(r => String(r.workout_type) === workoutType && r.date)
-    .map(r => ({ ...r, _t: new Date(r.date).getTime() }))
-    .sort((a, b) => b._t - a._t)
-  if (!matches.length) return null
-  const mostRecent = matches[0]
-  const mostRecentDate = toISODate(new Date(mostRecent.date))
-  const sets = matches.filter(r => toISODate(new Date(r.date)) === mostRecentDate)
-  return { date: mostRecentDate, sets }
+if (typeof window !== 'undefined') {
+  readCache()
+  // Rows the outbox just delivered are now sheet rows — fold them in rather
+  // than paying for a refetch.
+  outbox.onSynced(landed => {
+    set({ rows: dedupeRows([...store.rows, ...landed.map(r => ({ ...r, timestamp: Date.now() }))]) })
+    writeCache()
+  })
+  window.addEventListener('settings-changed', () => refresh(true))
+  window.addEventListener('focus', () => refresh(false))
+  window.addEventListener('online', () => refresh(false))
+}
+
+const subscribeStore = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
+
+export function useSheetData() {
+  const s = useSyncExternalStore(subscribeStore, () => store)
+  const pending = useSyncExternalStore(outbox.subscribe, outbox.pendingRows)
+
+  useEffect(() => { refresh(false) }, [])
+
+  const rows = useMemo(() => {
+    const queued = Object.values(pending)
+    const merged = queued.length
+      ? [...s.rows.filter(r => !(outbox.rowKey(r) in pending)), ...queued]
+      : s.rows
+    return merged.filter(r => !outbox.isBlankRow(r))
+  }, [s.rows, pending])
+
+  // With rows on screen, a failed background refresh isn't worth an error state.
+  return { rows, loading: s.loading, error: s.error, refresh }
+}
+
+/** Background-sync state for the header: { pending, state, error }. */
+export function useSyncStatus() {
+  return useSyncExternalStore(outbox.subscribe, outbox.syncStatus)
+}
+
+/** Queue sets for saving. Instant; syncs in the background. */
+export const saveRows = outbox.queueRows
+
+/** Remove sets, whether or not they have reached the sheet yet. */
+export function deleteRows(rows) {
+  const onSheet = new Set(store.rows.map(outbox.rowKey))
+  outbox.removeRows(rows, key => onSheet.has(key))
+}
+
+// ─── Derived views ─────────────────────────────────────────────
+// Indexed once per rows array and shared by every consumer, so nothing
+// re-scans the whole log per exercise.
+
+const indexCache = new WeakMap()
+
+function indexOf(rows) {
+  let idx = indexCache.get(rows)
+  if (idx) return idx
+  const byDate = {}
+  const byExercise = {}
+  for (const r of rows) {
+    ;(byDate[r.date] ||= []).push(r)
+    ;((byExercise[r.exercise] ||= {})[r.date] ||= []).push(r)
+  }
+  idx = { byDate, byExercise, history: {} }
+  indexCache.set(rows, idx)
+  return idx
+}
+
+const bySetNum = (a, b) => (Number(a.set_num) || 0) - (Number(b.set_num) || 0)
+
+/** Map of 'YYYY-MM-DD' → rows logged that day. */
+export const rowsByDate = (rows) => indexOf(rows).byDate
+
+/** Map of exercise name → { 'YYYY-MM-DD': rows }. */
+export const rowsByExercise = (rows) => indexOf(rows).byExercise
+
+/** Every session of an exercise, oldest first: [{ iso, sets }] with sets in order. */
+export function historyFor(rows, exerciseName) {
+  const idx = indexOf(rows || [])
+  if (idx.history[exerciseName]) return idx.history[exerciseName]
+  const days = idx.byExercise[exerciseName] || {}
+  const out = Object.keys(days).sort().map(iso => ({ iso, sets: [...days[iso]].sort(bySetNum) }))
+  idx.history[exerciseName] = out
+  return out
+}
+
+/** Most recent logged session for a workout type, or null. */
+export function lastSessionForType(rows, workoutType, beforeISO) {
+  let latest = ''
+  for (const r of rows) {
+    if (String(r.workout_type) !== workoutType) continue
+    if (beforeISO && r.date >= beforeISO) continue
+    if (r.date > latest) latest = r.date
+  }
+  if (!latest) return null
+  const sets = indexOf(rows).byDate[latest].filter(r => String(r.workout_type) === workoutType)
+  return { date: latest, sets }
+}
+
+/** Summary numbers for one exercise: best weight, best reps, last session. */
+export function statsFor(rows, exerciseName) {
+  const history = historyFor(rows, exerciseName)
+  if (!history.length) return null
+  let bestWeight = 0, bestReps = 0
+  for (const s of history) {
+    for (const r of s.sets) {
+      bestWeight = Math.max(bestWeight, Number(r.weight_kg) || 0)
+      bestReps = Math.max(bestReps, Number(r.reps) || 0)
+    }
+  }
+  return { sessions: history.length, bestWeight, bestReps, last: history[history.length - 1] }
 }

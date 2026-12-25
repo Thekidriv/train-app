@@ -2,6 +2,7 @@
 // Google Apps Script bridge — JSONP for reads (no CORS), POST for writes.
 
 import { getSettings } from './settings'
+import { dayOf } from './dates'
 
 // ─── JSONP (read) ──────────────────────────────────────────────────
 // Apps Script doGet supports ?callback=fn for JSONP. We create a unique
@@ -87,8 +88,8 @@ export async function fetchRows({ since, workout_type } = {}) {
 
   // Defensive client-side filtering (in case server didn't filter).
   if (since) {
-    const t = new Date(since).getTime()
-    rows = rows.filter(r => r.date && new Date(r.date).getTime() >= t)
+    const from = dayOf(since)
+    rows = rows.filter(r => dayOf(r.date) >= from)
   }
   if (workout_type) {
     rows = rows.filter(r => String(r.workout_type) === workout_type)
@@ -130,30 +131,6 @@ async function postOne(row) {
   }
 }
 
-/** Append a single set log. */
-export function logSet({ date, workout_type, exercise, set_num, weight_kg, reps, rpe, notes = '' }) {
-  return postOne({ date, workout_type, exercise, set_num, weight_kg, reps, rpe, notes })
-}
-
-/**
- * Save many sets sequentially using the legacy single-row POST.
- * Append-only — will create duplicate rows if re-run for the same session.
- * Prefer saveSessionBatch once the Apps Script upgrade is deployed.
- */
-export async function saveSession(rows) {
-  let succeeded = 0
-  const failures = []
-  for (const r of rows) {
-    try {
-      await postOne(r)
-      succeeded++
-    } catch (e) {
-      failures.push({ row: r, error: e.message })
-    }
-  }
-  return { succeeded, failed: failures.length, failures }
-}
-
 /**
  * Save a whole session in one request using the upsert-capable doPost
  * (see APPS_SCRIPT_DEPLOY.md). Re-saving the same day updates existing
@@ -172,14 +149,18 @@ export async function saveSessionBatch(rows) {
     upsertKey: 'date|workout_type|exercise|set_num',
     rows,
   }
+  const payload = JSON.stringify(body)
 
   let res, text
   try {
     res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(body),
+      body: payload,
       redirect: 'follow',
+      // Lets a save that fires as the app is backgrounded still complete.
+      // Browsers cap keepalive bodies at 64KB.
+      keepalive: payload.length < 60_000,
     })
     text = await res.text()
   } catch (e) {
@@ -208,16 +189,9 @@ export async function saveSessionBatch(rows) {
     if (e instanceof SyntaxError) {
       // Not JSON. Old script likely returned "OK" or "unauthorized".
       if (text.trim() === 'OK') {
-        // Old script only stored the FIRST row. Resend the rest one-by-one.
-        const [, ...rest] = rows
-        const tail = await fallbackLegacy(rest)
-        return {
-          ok: tail.ok,
-          mode: 'legacy-fallback',
-          succeeded: 1 + tail.succeeded,
-          failed: tail.failed,
-          failures: tail.failures,
-        }
+        // A pre-upsert script answers "OK" to a batch it didn't understand
+        // and stores none of it. Send every row the legacy way.
+        return { ...(await fallbackLegacy(rows)), mode: 'legacy-fallback' }
       }
       if (text.toLowerCase().includes('unauthorized')) {
         throw new Error('Unauthorized — check password in Settings.')
