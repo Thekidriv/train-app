@@ -10,7 +10,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, Plus, Minus, Sparkles, TrendingUp, RotateCcw } from 'lucide-react'
 import { exercisesFor, titleFor, phaseFor } from '../../lib/program'
 import { workoutTypeForDate, getTrialStatus } from '../../lib/settings'
-import { useSheetData, rowsByDate, historyFor, saveRows, deleteRows } from '../../lib/useSheetData'
+import { useSheetData, rowsByDate, trainingHistory, saveRows, deleteRows } from '../../lib/useSheetData'
 import { flush } from '../../lib/outbox'
 import { suggestNext } from '../../lib/suggest'
 import { formatTarget, isTimed } from '../../lib/exercises'
@@ -263,7 +263,7 @@ function NumInput({ value, onChange, placeholder, label }) {
 
 /** Sets for an exercise with nothing logged today: last time's, else the program's. */
 function defaultSets(def, rows, iso) {
-  const last = historyFor(rows, def.name).filter(s => s.iso !== iso).pop()?.sets || []
+  const last = trainingHistory(rows, def, iso).filter(s => s.iso !== iso).pop()?.sets || []
   return Array.from({ length: def.sets }, (_, i) => {
     const prev = last[i] || last[last.length - 1]
     return {

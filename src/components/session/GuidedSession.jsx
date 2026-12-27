@@ -21,7 +21,7 @@ import {
   workoutTypeForDate, getTrialStatus,
   isSuggestionDismissed, dismissSuggestion,
 } from '../../lib/settings'
-import { useSheetData, historyFor, saveRows, deleteRows } from '../../lib/useSheetData'
+import { useSheetData, historyFor, trainingHistory, saveRows, deleteRows } from '../../lib/useSheetData'
 import { flush } from '../../lib/outbox'
 import { suggestNext } from '../../lib/suggest'
 import { exerciseInfo, formatTarget, formatSet, isTimed } from '../../lib/exercises'
@@ -250,9 +250,9 @@ export default function GuidedSession() {
       ex.sets.forEach((st, i) => { if (st.logged) loggedRows.push(rowFor(ex, i, st)) })
     }
     if (!loggedRows.length) return
-    // Already queued set by set; queueing again is a no-op that also covers
-    // a session restored from storage on another day's build.
-    saveRows(loggedRows)
+    // Every set was queued when it was logged and the queue survives reloads,
+    // so only push out what is still waiting. Re-sending would append
+    // duplicate rows on sheets whose script doesn't upsert.
     flush()
     try { localStorage.removeItem(storageKey) } catch {}
     setRest(null)
@@ -713,7 +713,7 @@ function buildFresh(exercises, rows, sessionISO, workoutType) {
     const history = historyFor(rows, ex.name)
     const today = (history.find(s => s.iso === sessionISO)?.sets || [])
       .filter(r => String(r.workout_type) === workoutType)
-    const last = history.filter(s => s.iso !== sessionISO).pop()?.sets || []
+    const last = trainingHistory(rows, ex, sessionISO).filter(s => s.iso !== sessionISO).pop()?.sets || []
     const count = Math.max(ex.sets, today.length)
     const sets = []
     for (let i = 0; i < count; i++) {
