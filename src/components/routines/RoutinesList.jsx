@@ -83,7 +83,7 @@ const MOBILITY_PRESET = [
     name: 'Move A — Push + Legs',
     exercises: [
       ...WARMUP,
-      ['Dips', main({ sets: 4, reps: 6, note: 'Build 6 → 10 reps, then add weight. Stop 2 short of failure.' })],
+      ['DB Bench Press', main({ sets: 4, reps: 8, weight: 20, note: 'Wrists stacked over elbows. Add 2.5kg when all sets hit 10. At home: dips or handle push-ups.' })],
       ['Bulgarian Split Squat', main({ sets: 3, reps: 8, weight: 0, note: '8 per leg, slow down. Bodyweight until it is easy and the shin is quiet.' })],
       ['Pike Push-Ups', pair({ sets: 3, reps: 6, note: 'On handles or dumbbells to keep wrists straight.' })],
       ['Hollow Hold', pair({ sets: 3, reps: 20 })],
