@@ -24,7 +24,7 @@ import {
   workoutTypeForDate, activePhase, getTrialStatus,
   getCustomWorkouts, getCustomExercises,
   addCustomWorkout, addCustomExercise,
-  deleteCustomWorkout, deleteCustomExercise,
+  deleteCustomWorkout, deleteCustomExercise, setPatternEntry,
 } from '../../lib/settings'
 import { toISODate, todayISO, isoToDate } from '../../lib/dates'
 import { useSheetData, statsFor } from '../../lib/useSheetData'
@@ -111,6 +111,87 @@ const MOBILITY_PRESET = [
   },
 ]
 
+// ─── 4-day build ───────────────────────────────────────────────
+// The original Upper/Lower split, rebuilt in stages so volume climbs slowly:
+//   1  main lifts + one superset      (~35 min)
+//   2  adds the second superset       (~40 min)
+//   3  main lifts go from 3 to 4 sets (~45-50 min)
+// Names don't change between stages, so logs carry straight through.
+// Weights are restart weights: `easeIn` ignores numbers from before a layoff.
+const warm = (sets, reps, more = {}) => ({ sets, reps, group: 'Warm-up', minimum: true, ...more })
+const lift = (reps, weight, note) => ({ sets: 3, reps, weight, note, group: 'Main', minimum: true, grows: true })
+const ssA = (reps, weight, note) => ({ sets: 3, reps, weight, note, group: 'Superset A' })
+const ssB = (reps, weight, note) => ({ sets: 3, reps, weight, note, group: 'Superset B', from: 2 })
+
+const UPPER_WARMUP = [
+  ['Dead Hangs', warm(1, 30, { note: 'One relaxed 30s hang.' })],
+  ['Wrist Curls', warm(1, 15, { weight: 5, note: 'Light. Just warming the wrists.' })],
+]
+const LOWER_WARMUP = [
+  ['Couch Stretch', warm(1, 60, { note: '60s per side, then a 1 min deep squat hold.' })],
+  ['Tibialis Raises', warm(1, 20)],
+]
+
+const BUILD_DAYS = [
+  {
+    name: 'Build Upper A — Chest + Back', weekday: 0,
+    exercises: [
+      ...UPPER_WARMUP,
+      ['Bench Press', lift(8, 50, 'Add 2.5kg when all sets hit 8 with 2 left in the tank.')],
+      ['Weighted Pull-Ups', lift(6, 0, 'Bodyweight first. Add 2.5kg once all sets hit 8.')],
+      ['Incline DB Press', ssA(10, 15, 'Slow on the way down.')],
+      ['Chest-Supported DB Row', ssA(10, 15, '1s squeeze, wrist neutral.')],
+      ['DB Lateral Raise', ssB(14, 7)],
+      ['Hammer Curls', ssB(10, 10, 'Strict, wrist neutral.')],
+    ],
+  },
+  {
+    name: 'Build Lower A — Quads', weekday: 1,
+    exercises: [
+      ...LOWER_WARMUP,
+      ['Back Squat', lift(8, 50, 'Restart weight. Add 2.5kg when all sets are easy and the shin is quiet.')],
+      ['Bulgarian Split Squat', ssA(8, 10, '8 per leg. Stop if the shin goes above 2 out of 10.')],
+      ['Cable Crunch', ssA(13, 40)],
+      ['Calf Raise', ssB(15, 10, 'Slow, full range. Stop if the shin goes above 2 out of 10.')],
+      ['Hanging Knee Raise', ssB(10, 0)],
+    ],
+  },
+  {
+    name: 'Build Upper B — Shoulders + Back', weekday: 3,
+    exercises: [
+      ...UPPER_WARMUP,
+      ['Push Press', lift(7, 30, 'Feet stay on the floor. Add 2.5kg when all sets are clean.')],
+      ['Pull-Ups AMRAP', lift(8, 0, 'Stop 2 reps short of failure.')],
+      ['Chest-Supported DB Row', ssA(10, 15, '1s squeeze, wrist neutral.')],
+      ['Archer Push-Ups', ssA(6, 0, '6 per side, hands on dumbbells or handles.')],
+      ['DB Lateral Raise', ssB(14, 7)],
+      ['Overhead Tricep Extension', ssB(10, 12.5)],
+    ],
+  },
+  {
+    name: 'Build Lower B — Glutes + Hamstrings', weekday: 4,
+    exercises: [
+      ...LOWER_WARMUP,
+      ['Romanian Deadlift', lift(8, 50, 'Restart weight. Add 2.5kg when all sets hit 8 cleanly.')],
+      ['Barbell Hip Thrust', lift(10, 40, 'Full squeeze at top.')],
+      ['Single-Leg Calf Raise', ssA(10, 0, '10 per leg. Stop if the shin goes above 2 out of 10.')],
+      ['Weighted Plank', ssA(40, 0, 'Bodyweight first. Log SECONDS in reps.')],
+      ['Cable Woodchopper', ssB(12, 15, '12 per side, controlled.')],
+      ['Hanging Knee Raise', ssB(10, 0)],
+    ],
+  },
+]
+
+const BUILD_MINUTES = { 1: '~35 min', 2: '~40 min', 3: '~45-50 min' }
+
+const buildStage = (stage) => BUILD_DAYS.map(day => ({
+  ...day,
+  duration: BUILD_MINUTES[stage],
+  exercises: day.exercises
+    .filter(([, o]) => (o.from || 1) <= stage)
+    .map(([n, o]) => [n, { ...o, easeIn: true, sets: o.grows && stage === 3 ? 4 : o.sets }]),
+}))
+
 // The first N movements of each day form the "minimum session" — the ~20 min
 // version surfaced by the toggle in GuidedSession. Presets with explicit
 // overrides set `minimum` and `group` per exercise instead.
@@ -120,7 +201,7 @@ function buildPresetWorkout(day, phase) {
   return {
     name: day.name,
     title: day.name,
-    duration: '~45 min',
+    duration: day.duration || '~45 min',
     phase,
     exercises: day.exercises.map((entry, i) => {
       const [exName, over] = Array.isArray(entry) ? entry : [entry, null]
@@ -137,6 +218,7 @@ function buildPresetWorkout(day, phase) {
         ...(info.unit ? { unit: info.unit } : {}),
         ...((over?.note ?? info.note) ? { note: over?.note ?? info.note } : {}),
         minimum,
+        ...(over?.easeIn ? { easeIn: true } : {}),
       }
     }),
   }
@@ -164,6 +246,20 @@ export default function RoutinesList() {
   const handleDeleteWorkout = (name) => {
     if (!confirm(`Delete custom workout "${name}"? Logs in your Sheet are kept; only the workout definition is removed.`)) return
     deleteCustomWorkout(name)
+    forceTick(n => n + 1)
+  }
+
+  const handleLoadBuild = (stage) => {
+    if (!confirm(
+      `Load Stage ${stage} of the 4-day build and put it on your calendar?\n\n` +
+      `Sun Upper A · Mon Lower A · Wed Upper B · Thu Lower B\n\n` +
+      `This replaces your current weekly schedule. Your logs are kept.`
+    )) return
+    const days = buildStage(stage)
+    for (const day of days) addCustomWorkout(buildPresetWorkout(day, phase))
+    for (let dow = 0; dow < 7; dow++) {
+      setPatternEntry(phase, dow, days.find(d => d.weekday === dow)?.name || 'Rest')
+    }
     forceTick(n => n + 1)
   }
 
@@ -217,6 +313,25 @@ export default function RoutinesList() {
               />
             )
           })}
+
+          <div className="bg-bg-1 border border-bg-4 rounded-xl p-3">
+            <div className="text-white text-sm font-semibold">4-day build</div>
+            <div className="text-txt-muted text-xs mt-0.5 mb-2.5">
+              Your Upper/Lower split, brought back in stages. Start at 1, move up every 3 weeks or so.
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {[1, 2, 3].map(stage => (
+                <button
+                  key={stage}
+                  onClick={() => handleLoadBuild(stage)}
+                  className="bg-bg-3 text-white text-xs font-semibold rounded-lg py-2.5"
+                >
+                  Stage {stage}
+                  <span className="block text-[11px] font-normal text-txt-muted">{BUILD_MINUTES[stage]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button

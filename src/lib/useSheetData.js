@@ -11,7 +11,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { fetchRows } from './sheets'
 import { isConfigured } from './settings'
 import { dedupeRows } from './dedupe'
-import { dayOf } from './dates'
+import { dayOf, isoToMs, todayISO } from './dates'
 import * as outbox from './outbox'
 
 const CACHE_KEY = 'trainapp:sheet-cache:v3'
@@ -153,6 +153,27 @@ export function historyFor(rows, exerciseName) {
   const out = Object.keys(days).sort().map(iso => ({ iso, sets: [...days[iso]].sort(bySetNum) }))
   idx.history[exerciseName] = out
   return out
+}
+
+const LAYOFF_DAYS = 28
+
+/**
+ * The history that should drive the next session's numbers. For exercises
+ * marked `easeIn`, anything before a layoff of 4+ weeks is ignored, so coming
+ * back starts from the plan's restart weight instead of an old peak.
+ */
+export function trainingHistory(rows, exercise, iso = todayISO()) {
+  const all = historyFor(rows, exercise.name)
+  if (!exercise.easeIn) return all
+  let next = isoToMs(iso)
+  let from = all.length
+  while (from > 0) {
+    const at = isoToMs(all[from - 1].iso)
+    if ((next - at) / 86400000 > LAYOFF_DAYS) break
+    next = at
+    from--
+  }
+  return all.slice(from)
 }
 
 /** Most recent logged session for a workout type, or null. */

@@ -20,12 +20,12 @@
 // recalibrate prompt after 3 consecutive overrides).
 
 import { getSettings } from './settings'
-import { historyFor } from './useSheetData'
+import { trainingHistory } from './useSheetData'
 
 const N_LOOKBACK = 3
 
 export function suggestNext(exercise, rows) {
-  const sessions = historyFor(rows, exercise.name).slice(-N_LOOKBACK)
+  const sessions = trainingHistory(rows, exercise).slice(-N_LOOKBACK)
   const recal = getSettings().recalibratedWeights[exercise.name]
   const baseWeight = recal?.weight ?? exercise.weight ?? 0
 
