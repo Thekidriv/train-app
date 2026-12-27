@@ -63,8 +63,57 @@ const REBUILD_PRESET = [
   },
 ]
 
+// ─── Mobility 3-day preset ─────────────────────────────────────
+// Low-impact, calisthenics-led, ~45 min. Every day opens with the same short
+// rehab/mobility block (so it can't be dropped off the end), then two main
+// lifts, then one superset. Entries are [name, overrides]; anything not
+// overridden comes from the catalog.
+const WARMUP = [
+  ['Couch Stretch', { sets: 1, reps: 60, note: '60s per side. Then 2 min deep squat hold and 8 thoracic rotations per side.' }],
+  ['Dead Hangs', { sets: 1, reps: 30, note: 'One relaxed 30–45s hang.' }],
+  ['Tibialis Raises', { sets: 1, reps: 20 }],
+  ['Wrist Curls', { sets: 1, reps: 15, weight: 5, note: 'Light. Just warming the wrists.' }],
+].map(([n, o]) => [n, { ...o, group: 'Warm-up', minimum: true }])
+
+const main = (o) => ({ ...o, group: 'Main', minimum: true })
+const pair = (o) => ({ ...o, group: 'Superset A' })
+
+const MOBILITY_PRESET = [
+  {
+    name: 'Move A — Push + Legs',
+    exercises: [
+      ...WARMUP,
+      ['Dips', main({ sets: 4, reps: 6, note: 'Build 6 → 10 reps, then add weight. Stop 2 short of failure.' })],
+      ['Bulgarian Split Squat', main({ sets: 3, reps: 8, weight: 0, note: '8 per leg, slow down. Bodyweight until it is easy and the shin is quiet.' })],
+      ['Pike Push-Ups', pair({ sets: 3, reps: 6, note: 'On handles or dumbbells to keep wrists straight.' })],
+      ['Hollow Hold', pair({ sets: 3, reps: 20 })],
+    ],
+  },
+  {
+    name: 'Move B — Pull + Hinge',
+    exercises: [
+      ...WARMUP,
+      ['Weighted Pull-Ups', main({ sets: 4, reps: 6, weight: 0, note: 'Bodyweight first. Add 2.5kg once all sets hit 8.' })],
+      ['Romanian Deadlift', main({ sets: 3, reps: 8, weight: 50, note: 'Start light. At home: single-leg with a dumbbell.' })],
+      ['Inverted Rows', pair({ sets: 3, reps: 10 })],
+      ['Hanging Knee Raise', pair({ sets: 3, reps: 10 })],
+    ],
+  },
+  {
+    name: 'Move C — Skills',
+    exercises: [
+      ...WARMUP,
+      ['L-Sit', main({ sets: 5, reps: 10, note: 'Tuck L-sit on dip bars or handles. Build 10 → 20s.' })],
+      ['Archer Push-Ups', main({ sets: 4, reps: 5, note: '5 per side, on handles.' })],
+      ['Cossack Squat', pair({ sets: 3, reps: 6 })],
+      ['Single-Leg Calf Raise', pair({ sets: 3, reps: 10, weight: 0, note: '10 per leg. Build to 15, then add weight.' })],
+    ],
+  },
+]
+
 // The first N movements of each day form the "minimum session" — the ~20 min
-// version surfaced by the toggle in GuidedSession.
+// version surfaced by the toggle in GuidedSession. Presets with explicit
+// overrides set `minimum` and `group` per exercise instead.
 const MINIMUM_COUNT = 2
 
 function buildPresetWorkout(day, phase) {
@@ -73,17 +122,21 @@ function buildPresetWorkout(day, phase) {
     title: day.name,
     duration: '~45 min',
     phase,
-    exercises: day.exercises.map((exName, i) => {
+    exercises: day.exercises.map((entry, i) => {
+      const [exName, over] = Array.isArray(entry) ? entry : [entry, null]
       const info = exerciseInfo(exName)
+      const minimum = over ? !!over.minimum : i < MINIMUM_COUNT
       return {
         name: exName,
-        sets: info.sets, reps: info.reps, weight: info.weight,
-        group: i < MINIMUM_COUNT ? 'Main' : 'Accessory',
+        sets: over?.sets ?? info.sets,
+        reps: over?.reps ?? info.reps,
+        weight: over?.weight ?? info.weight,
+        group: over?.group ?? (minimum ? 'Main' : 'Accessory'),
         category: info.category,
         muscleGroup: info.muscleGroup,
         ...(info.unit ? { unit: info.unit } : {}),
-        ...(info.note ? { note: info.note } : {}),
-        minimum: i < MINIMUM_COUNT,
+        ...((over?.note ?? info.note) ? { note: over?.note ?? info.note } : {}),
+        minimum,
       }
     }),
   }
@@ -114,13 +167,13 @@ export default function RoutinesList() {
     forceTick(n => n + 1)
   }
 
-  const handleLoadPreset = () => {
-    const clashes = REBUILD_PRESET.filter(d => customWorkouts[d.name]).map(d => d.name)
+  const handleLoadPreset = (preset) => {
+    const clashes = preset.filter(d => customWorkouts[d.name]).map(d => d.name)
     if (clashes.length && !confirm(
       `These routines already exist and would be replaced:\n\n${clashes.join('\n')}\n\n` +
       `Your Sheet logs are kept either way. Continue?`
     )) return
-    for (const day of REBUILD_PRESET) addCustomWorkout(buildPresetWorkout(day, phase))
+    for (const day of preset) addCustomWorkout(buildPresetWorkout(day, phase))
     forceTick(n => n + 1)
   }
 
@@ -173,8 +226,14 @@ export default function RoutinesList() {
               <Plus size={14} /> New workout
             </button>
             <button
-              onClick={handleLoadPreset}
+              onClick={() => handleLoadPreset(MOBILITY_PRESET)}
               className="bg-bg-1 border border-dashed border-bg-4 text-txt-secondary text-xs font-semibold rounded-xl py-3 flex items-center justify-center gap-1.5"
+            >
+              <Download size={14} /> Load Move 3-day
+            </button>
+            <button
+              onClick={() => handleLoadPreset(REBUILD_PRESET)}
+              className="col-span-2 bg-bg-1 border border-dashed border-bg-4 text-txt-secondary text-xs font-semibold rounded-xl py-3 flex items-center justify-center gap-1.5"
             >
               <Download size={14} /> Load Rebuild preset
             </button>

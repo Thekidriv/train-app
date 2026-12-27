@@ -170,9 +170,12 @@ export default function GuidedSession() {
         }
       }
     }
-    if (remainingHere) return { idx: currentIdx, rest: inSuperset ? REST_SUPERSET : REST_MAIN }
+    // Warm-up items flow straight into each other — no rest timer.
+    const warmup = /warm-?up/i.test(current.group || '')
+    const rest = warmup ? 0 : (inSuperset ? REST_SUPERSET : REST_MAIN)
+    if (remainingHere) return { idx: currentIdx, rest }
     const ahead = [...visibleIdxs.slice(pos + 1), ...visibleIdxs.slice(0, pos)].find(unloggedIn)
-    return { idx: ahead ?? currentIdx, rest: ahead == null ? 0 : (inSuperset ? REST_SUPERSET : REST_MAIN) }
+    return { idx: ahead ?? currentIdx, rest: ahead == null ? 0 : rest }
   }
 
   const logActive = () => {

@@ -165,6 +165,7 @@ export const CATALOG = [
   { name: 'Bulgarian Split Squats (BW)', muscleGroup: 'Legs', category: 'amrap', equipment: 'bodyweight', sets: 3, reps: 10, weight: 0, note: '10/leg. Rear foot elevated.' },
   { name: 'Cable Glute Kickback', muscleGroup: 'Legs', category: 'accessory', equipment: 'cable', sets: 3, reps: 12, weight: 10, note: '12/leg. No lower-back arch.' },
   { name: 'Cable Pull-Through', muscleGroup: 'Legs', category: 'accessory', equipment: 'cable', sets: 3, reps: 12, weight: 30, note: 'Hinge back, snap the hips.' },
+  { name: 'Cossack Squat', muscleGroup: 'Legs', category: 'accessory', equipment: 'bodyweight', sets: 3, reps: 6, weight: 0, note: '6/side. Sit deep to one side, heel down, other leg straight.' },
   { name: 'Couch Stretch', muscleGroup: 'Legs', category: 'time', equipment: 'bodyweight', sets: 2, reps: 0, weight: 0, unit: 'seconds', note: '90s/side.' },
   { name: 'DB Goblet Squat', muscleGroup: 'Legs', category: 'accessory', equipment: 'kettlebell', sets: 3, reps: 10, weight: 20, note: 'Heels down, chest up.' },
   { name: 'DB Step-Ups', muscleGroup: 'Legs', category: 'accessory', equipment: 'dumbbell', sets: 3, reps: 10, weight: 12.5, note: '10/leg. Drive through the top foot.' },
