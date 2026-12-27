@@ -46,6 +46,8 @@ function doGet(e) {
     const rows = values.slice(1).map(row => {
       const o = {};
       headers.forEach((h, i) => o[h] = row[i]);
+      // Send the date as a plain day so no device shifts it across midnight.
+      if (o.date instanceof Date) o.date = Utilities.formatDate(o.date, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
       return o;
     });
 
@@ -130,7 +132,12 @@ function doPost(e) {
         const existing = values.slice(1).map(row => {
           const o = {}; headers.forEach((h, i) => o[h] = row[i]); return o;
         });
-        const keyOf = o => keyFields.map(f => String(o[f] != null ? o[f] : '')).join('');
+        // Date cells come back as Date objects; compare them as yyyy-MM-dd so
+        // they match the plain date strings the app sends. Without this every
+        // "update" appends a new row instead.
+        const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+        const norm = v => v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v != null ? v : '');
+        const keyOf = o => keyFields.map(f => norm(o[f])).join('\u0001');
   
         let updated = 0, appended = 0;
         rows.forEach(r => {
